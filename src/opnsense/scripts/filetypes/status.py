@@ -10,12 +10,14 @@
   last started - its day files as OPNsense keeps them (common.log_files()).
 - **the appliance** (settled point 5), where os-xgs-npu is installed: its own answer, `configctl xgs status`'s
   intrusion_detection - whether Suricata sees each connection's start only ("uninspected": the coprocessor takes a
-  connection after its first packets, in IDS mode, or in IPS mode without Inspect, then hardware), and the ports
-  inspected in IPS mode through netmap at an MTU their netmap adapter cannot carry ("mtu_over"). Block is offered
-  in IPS mode only, and not while uninspected. Without os-xgs-npu the same MTU check is made here from the
-  interfaces' MTU and netmap's buffer: the kernel refuses a netmap client on an interface whose MTU is above it,
-  and Suricata does not start - measured on an XGS 3300 port at MTU 9000 (2026-11-19, "netmap buf size (2048) <
-  device MTU (9000)"), the IDS page saying on all the while.
+  connection after its first packets, in IDS mode, or in IPS mode without Inspect, then hardware), and its front
+  ports inspected in IPS mode through netmap at an MTU their netmap adapter cannot carry ("mtu_over"), each told
+  apart here: above netmap's buffer Suricata does not start there, at or below it Suricata starts and frames
+  longer than the adapter carries are cut. Block is offered in IPS mode only, and not while uninspected. Every
+  other interface given to IPS through netmap (a lagg: os-xgs-npu judges front ports alone), and every one without
+  os-xgs-npu, is checked here from its MTU and netmap's buffer: the kernel refuses a netmap client on an interface
+  whose MTU is above it, and Suricata does not start - measured on an XGS 3300 port at MTU 9000 (2026-11-19,
+  "netmap buf size (2048) < device MTU (9000)"), the IDS page saying on all the while.
 - **the rules**: what the rules file holds now, by type and kind of match; the types whose saved settings make
   other rules than it holds - saved and not applied yet; and as the Intrusion Detection has them installed
   (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
@@ -47,6 +49,11 @@ XGS_TIMEOUT = 20        # seconds os-xgs-npu's status may take: it reads the dri
 RULES_TIMEOUT = 40      # seconds the rule cache's query may take: it builds the cache again where it is stale
 NETMAP_BUFFER = 2048    # netmap's buffer when the system does not say: FreeBSD's default
 SHOWN = {'alert': 'log', 'drop': 'block', 'off': 'off'}
+# os-xgs-npu judges its own front ports alone (ids_mtu.py: FRONT, and its limits, an MTU less than the frame by an
+# Ethernet header and one VLAN tag); every other interface given to IPS through netmap - a lagg among them - this
+# plugin judges itself, as it does without os-xgs-npu
+XGS_FRONT = re.compile(r'^(oxp|npup)(\d+)(.*)$')
+XGS_HEADERS = 18
 
 
 def sysctl_int(name):
@@ -75,31 +82,47 @@ def mtu_of(device):
     return int(m.group(1)) if m else None
 
 
-def own_mtu_over(ids, mtu=mtu_of, buffer=netmap_buffer):
-    """Without os-xgs-npu: in IPS mode through netmap, each interface given to it whose MTU is above netmap's buffer."""
+def own_mtu_over(ids, mtu=mtu_of, buffer=netmap_buffer, skip=None):
+    """In IPS mode through netmap, each interface given to it - but those skip(device) leaves to os-xgs-npu - whose
+    MTU is above netmap's buffer: the kernel refuses a netmap client there, and Suricata does not start ('starts'
+    False; the case measured, 2026-11-19)."""
     if not ids['enabled'] or ids['capture'] != 'netmap':
         return []
     size, over = None, []
     for interface in ids['interfaces']:
+        if skip is not None and skip(interface['device']):
+            continue
         found = mtu(interface['device'])
         if found is None:
             continue
         size = buffer() if size is None else size
         if found > size:
-            over.append({'interface': interface['name'], 'device': interface['device'], 'mtu': found, 'carries': size})
+            over.append({'interface': interface['name'], 'device': interface['device'], 'mtu': found, 'carries': size,
+                         'buffer': size, 'starts': False, 'frames': None})
     return over
 
 
-def xgs_status():
-    """os-xgs-npu's own answer about the Intrusion Detection, or {'read': False, 'why'}."""
+def xgs_status(buffer=netmap_buffer):
+    """os-xgs-npu's own answer about the Intrusion Detection, or {'read': False, 'why'}. Each port it lists above what
+    its adapter carries is told apart here: above netmap's buffer the kernel refuses it and Suricata does not start
+    there; at or below it Suricata starts, and a frame longer than the adapter carries - its MTU limit and 18 bytes,
+    os-xgs-npu's own limits - is cut."""
     data, why = common.configctl_json(['xgs', 'status'], XGS_TIMEOUT)
     found = data.get('intrusion_detection') if data is not None else None
     if not isinstance(found, dict):
         return {'read': False, 'why': why or 'no intrusion_detection in its answer'}
-    over = []
+    over, size = [], None
     for port in found.get('mtu_over') if isinstance(found.get('mtu_over'), list) else []:
         if isinstance(port, dict):
-            over.append({key: port.get(key) for key in ('interface', 'device', 'mtu', 'carries', 'adapter')})
+            entry = {key: port.get(key) for key in ('interface', 'device', 'mtu', 'carries', 'adapter')}
+            try:
+                mtu, carries = int(entry['mtu']), int(entry['carries'])
+            except (TypeError, ValueError):
+                mtu, carries = None, None
+            size = buffer() if size is None else size
+            entry.update(buffer=size, starts=mtu is not None and mtu <= size,
+                         frames=carries + XGS_HEADERS if carries is not None else None)
+            over.append(entry)
     return {'read': True, 'on': found.get('on') is True, 'inspect_then_hardware': found.get('inspect_then_hardware') is True,
             'uninspected': found.get('uninspected') is True, 'offloading': found.get('offloading') is True,
             'mtu_over': over}
@@ -257,7 +280,9 @@ def main():
         out['ids'] = ids_out
         out['xgs'] = xgs_status() if out['project'] else None
         if out['xgs'] is not None:
-            out['mtu_over'] = out['xgs']['mtu_over'] if out['xgs']['read'] else []
+            # its front ports os-xgs-npu's to judge, read or not; every other interface the plugin's own check
+            out['mtu_over'] = (out['xgs']['mtu_over'] if out['xgs']['read'] else []) + \
+                own_mtu_over(ids, skip=lambda device: bool(XGS_FRONT.match(device or '')))
         else:
             out['mtu_over'] = own_mtu_over(ids)
         uninspected = bool(out['xgs'] and out['xgs']['read'] and out['xgs']['uninspected'])

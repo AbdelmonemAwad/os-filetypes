@@ -222,10 +222,17 @@
             $('#ft-not-running').toggle(on && !!ids.enabled && ids.running === false);
             $('#ft-error').text(ids.last_error ? fill("{{ lang._('Its last error: %s') }}", [ids.last_error]) : '')
                 .toggle(on && !!ids.enabled && ids.running === false && !!ids.last_error);
+            /* an interface's MTU above what netmap carries there: above its buffer the kernel refuses it and Suricata
+               does not start (measured); at or below it Suricata starts, and longer frames are cut */
             const $mtu = $('#ft-mtu').empty();
             $.each(status.mtu_over || [], function (i, port) {
-                $mtu.append($('<span class="text-danger"/>').text(fill("{{ lang._('IPS mode (Netmap) does not start on %s: its MTU, %s, is above what netmap carries there, %s. Suricata does not run, and traffic passes uninspected.') }}",
-                    [port.interface, port.mtu, port.carries])));
+                if (port.starts) {
+                    $mtu.append($('<span class="text-warning"/>').text(fill("{{ lang._('IPS mode (Netmap) starts on %s, but frames longer than %s bytes are cut there: its MTU, %s, is above the %s netmap carries.') }}",
+                        [port.interface, port.frames, port.mtu, port.carries])));
+                } else {
+                    $mtu.append($('<span class="text-danger"/>').text(fill("{{ lang._('IPS mode (Netmap) does not start on %s: its MTU, %s, is above what netmap carries there, %s. Suricata does not run, and traffic passes uninspected.') }}",
+                        [port.interface, port.mtu, port.buffer || port.carries])));
+                }
             });
             $mtu.toggle(!!(status.mtu_over || []).length);
             $('#ft-uninspected').toggle(!!(xgs && xgs.read && xgs.uninspected));

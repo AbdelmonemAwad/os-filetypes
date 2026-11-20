@@ -35,6 +35,7 @@
  "IDS mode",
  "IPS mode",
  "IPS mode (Netmap) does not start on %s: its MTU, %s, is above what netmap carries there, %s. Suricata does not run, and traffic passes uninspected.",
+ "IPS mode (Netmap) starts on %s, but frames longer than %s bytes are cut there: its MTU, %s, is above the %s netmap carries.",
  "In force",
  "Inspect, then hardware",
  "Inspection",

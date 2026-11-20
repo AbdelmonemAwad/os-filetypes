@@ -43,9 +43,9 @@ def run():
     return code, json.loads(out.getvalue())
 
 
-def write_rules(types, enabled=True, ids=None, loglocal='1'):
+def write_rules(types, enabled=True, ids=None, loglocal='1', interfaces=None):
     """The rules file and its installed copy as an Apply leaves them."""
-    box.write('CONFIG', config(enabled=enabled, types=types, ids=ids, loglocal=loglocal))
+    box.write('CONFIG', config(enabled=enabled, types=types, ids=ids, loglocal=loglocal, interfaces=interfaces))
     out = io.StringIO()
     real = sys.stdout
     sys.stdout = out
@@ -228,7 +228,8 @@ box.answers[('ids', 'status')] = 'suricata is running as pid 4242.'
 box.mtu['igc1'] = 9000
 code, got = run()
 check('without os-xgs-npu, IPS through netmap on an interface at MTU 9000: named, against netmap\'s 2048',
-      got['mtu_over'], [{'interface': 'LAN', 'device': 'igc1', 'mtu': 9000, 'carries': 2048}])
+      got['mtu_over'], [{'interface': 'LAN', 'device': 'igc1', 'mtu': 9000, 'carries': 2048, 'buffer': 2048,
+                         'starts': False, 'frames': None}])
 box.sysctl['dev.netmap.buf_curr_size'] = '9216'
 code, got = run()
 check('netmap\'s buffer in use at 9216: nothing over', got['mtu_over'], [])
@@ -247,8 +248,10 @@ check('the Intrusion Detection off: not running, nothing asked of it but the ale
       (got['ids']['enabled'], got['ids']['running'], got['effective'], box.asked()),
       (False, False, None, ['ids query alerts 500 0 alert_sid/1717[0-9][0-9][0-9]$ ']))
 
-# os-xgs-npu installed
-write_rules({'programs': ('block', '1', '1')})
+# os-xgs-npu installed: its front ports its own to judge (ids_mtu.py), every other interface the plugin's
+FRONT = {'lan': ('F1 to PC', 'oxp0'), 'opt1': ('LAGG of F3 and F4', 'lagg0')}
+write_rules({'programs': ('block', '1', '1')}, interfaces=FRONT)
+box.mtu = {'oxp0': 9000, 'lagg0': 9000}
 box.write('XGS_STATUS', '# os-xgs-npu\n')
 box.answers[('xgs', 'status')] = {'present': True, 'intrusion_detection': {
     'on': True, 'mode': 'ips', 'capture': 'netmap', 'interfaces': ['F1'], 'offloading': True,
@@ -261,9 +264,28 @@ box.answers[('xgs', 'status')] = {'intrusion_detection': {
     'on': True, 'mode': 'ids', 'capture': 'pcap', 'offloading': True, 'inspect_then_hardware': False, 'uninspected': True,
     'mtu_over': [{'interface': 'F1 to PC', 'device': 'oxp0', 'mtu': 9000, 'adapter': 'emulated', 'carries': 2030}]}}
 code, got = run()
-check('os-xgs-npu says uninspected: Block not offered; its MTU list taken, not one made here',
+check("os-xgs-npu says uninspected: Block not offered; its MTU list taken for its front port, not one made here - "
+      "above netmap's buffer, Suricata does not start there",
       (got['xgs']['uninspected'], got['block_possible'], got['mtu_over']),
-      (True, False, [{'interface': 'F1 to PC', 'device': 'oxp0', 'mtu': 9000, 'carries': 2030, 'adapter': 'emulated'}]))
+      (True, False, [{'interface': 'F1 to PC', 'device': 'oxp0', 'mtu': 9000, 'carries': 2030, 'adapter': 'emulated',
+                      'buffer': 2048, 'starts': False, 'frames': 2048}]))
+box.answers[('xgs', 'status')] = {'intrusion_detection': {
+    'on': True, 'mode': 'ips', 'capture': 'netmap', 'offloading': True, 'inspect_then_hardware': True,
+    'uninspected': False,
+    'mtu_over': [{'interface': 'F1 to PC', 'device': 'oxp0', 'mtu': 2040, 'adapter': 'emulated', 'carries': 2030}]}}
+code, got = run()
+check("a front port at MTU 2040, listed by os-xgs-npu: not above netmap's buffer, so Suricata starts there, and "
+      "frames longer than 2048 bytes are cut", [(p['device'], p['starts'], p['frames']) for p in got['mtu_over']],
+      [('oxp0', True, 2048)])
+write_rules({'programs': ('block', '1', '1')}, ids={'interfaces': 'lan,opt1'}, interfaces=FRONT)
+box.answers[('xgs', 'status')] = {'intrusion_detection': {
+    'on': True, 'mode': 'ips', 'capture': 'netmap', 'offloading': True, 'inspect_then_hardware': True,
+    'uninspected': False, 'mtu_over': []}}
+code, got = run()
+check("a lagg at MTU 9000 given to IPS, which os-xgs-npu does not judge: named by the plugin's own check, Suricata "
+      "does not start there", got['mtu_over'], [{'interface': 'LAGG of F3 and F4', 'device': 'lagg0', 'mtu': 9000,
+                                                 'carries': 2048, 'buffer': 2048, 'starts': False, 'frames': None}])
+write_rules({'programs': ('block', '1', '1')}, interfaces=FRONT)
 for name, given in (('an empty list', []), ('nothing', ''), ('an object without intrusion_detection', {'present': True}),
                     ('a timeout', None)):
     box.answers[('xgs', 'status')] = given

@@ -163,7 +163,14 @@ out.off = show(function (s) { s.enabled = false; s.rules = { file: false, count:
 out.ids_off = show(function (s) { s.ids.enabled = false; s.ids.running = false; s.effective = null; });
 out.ids_mode = show(function (s) { s.ids.mode = 'ids'; s.ids.capture = 'pcap'; s.block_possible = false; });
 out.not_running = show(function (s) { s.ids.running = false; s.ids.last_error = 'opening devname netmap:igc1/R failed: Invalid argument'; });
-out.mtu = show(function (s) { s.ids.running = false; s.mtu_over = [{ interface: 'LAN', device: 'igc1', mtu: 9000, carries: 2048 }]; });
+out.mtu = show(function (s) { s.ids.running = false; s.mtu_over = [{ interface: 'LAN', device: 'igc1', mtu: 9000, carries: 2048,
+    buffer: 2048, starts: false, frames: null }]; });
+out.mtu_cut = show(function (s) { s.project = true; s.xgs = { read: true, inspect_then_hardware: true, uninspected: false, mtu_over: [] };
+    s.mtu_over = [{ interface: 'F1 to PC', device: 'oxp0', mtu: 2040, carries: 2030, adapter: 'emulated', buffer: 2048,
+                    starts: true, frames: 2048 },
+                  { interface: 'F2', device: 'oxp1', mtu: 9000, carries: 2030, adapter: 'emulated', buffer: 2048,
+                    starts: false, frames: 2048 }]; });
+out.mtu_cut_classes = elements['ft-mtu'].kids.map(function (k) { return k.cls; });
 out.xgs_ith = show(function (s) { s.project = true; s.xgs = { read: true, inspect_then_hardware: true, uninspected: false, mtu_over: [] }; });
 out.xgs_un = show(function (s) { s.project = true; s.block_possible = false;
     s.xgs = { read: true, inspect_then_hardware: false, uninspected: true, mtu_over: [] }; });
@@ -332,6 +339,13 @@ check('on but not running: the card bad, the line and the last error',
 check('an interface over what netmap carries: named, with its MTU and what netmap carries',
       out['mtu']['quiet'].get('ft-mtu'), ['IPS mode (Netmap) does not start on LAN: its MTU, 9000, is above what netmap '
                                          'carries there, 2048. Suricata does not run, and traffic passes uninspected.'])
+check("an os-xgs-npu port Suricata starts on, its frames cut, and one it does not start on: each its own words, "
+      "the first a warning, the second red - the buffer named where the kernel refuses it",
+      (out['mtu_cut']['quiet'].get('ft-mtu'), out['mtu_cut_classes']),
+      (['IPS mode (Netmap) starts on F1 to PC, but frames longer than 2048 bytes are cut there: its MTU, 2040, is above '
+        'the 2030 netmap carries.',
+        'IPS mode (Netmap) does not start on F2: its MTU, 9000, is above what netmap carries there, 2048. Suricata does '
+        'not run, and traffic passes uninspected.'], ['text-warning', 'text-danger']))
 check('os-xgs-npu with Inspect, then hardware: the inspection card ok, no line for a box without it',
       (out['xgs_ith']['cards'][1], 'ft-alone' in out['xgs_ith']['quiet']),
       (['ok', 'Inspection', 'first 1 MiB', 'Inspect, then hardware'], False))
