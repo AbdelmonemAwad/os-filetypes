@@ -1,5 +1,6 @@
 [
  "%s blocked",
+ "%s not written: their ids taken by %s",
  "%s refused by Suricata",
  "A blocked download stops before its file arrives, and the client waits until it gives up: it is not told.",
  "Action",
@@ -49,6 +50,7 @@
  "No answer could be read.",
  "No rule written.",
  "Not seen: a file in HTTPS or QUIC, which carry it encrypted, and one that starts after the first 1 MiB of a connection kept open. The rules are written for HTTP.",
+ "Not written, their signature ids taken by another rules file: %s.",
  "Nothing changed in them.",
  "Office 2007+ documents",
  "Office documents with macros",
@@ -63,7 +65,6 @@
  "Scripts",
  "Services: Intrusion Detection: File Types",
  "Settings",
- "Signature ids of this plugin are taken by another rules file too: %s.",
  "Source",
  "Status could not be read.",
  "Suricata could not reload its rules at the last Apply; its log says why: Services: Intrusion Detection: Log File.",

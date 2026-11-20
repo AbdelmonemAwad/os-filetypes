@@ -456,6 +456,29 @@ check('a types.json that does not pass: answered, nothing written', (status, got
       box.exists('RULES')), (0, 'failed', True, False))
 common.TYPES = real_types
 
+# --- a signature id another rules file has: the plugin never writes that rule -----------------------------------
+LOCAL = os.path.join(common.RULES_DIR, 'local.rules')
+box.write(LOCAL, 'alert tcp any any -> any any (msg:"x"; sid:1717011; rev:1;)\n'
+                 '# alert tcp any any -> any any (msg:"y"; sid: 1717012 ; rev:1;)\n'
+                 'alert tcp any any -> any any (msg:"z"; sid:2717011; rev:1;)\n')
+box.write(os.path.join(common.RULES_DIR, 'notes.txt'), 'sid:1717013;\n')
+check('taken_sids(): another *.rules file\'s sids inside the block, a rule commented out among them; one outside the '
+      'block, and a file not of rules, not', common.taken_sids(catalogue), {1717011: 'local.rules', 1717012: 'local.rules'})
+box.write('CONFIG', config(types={'programs': ('log', '1', '1')}))
+status, got = applied()
+check('Apply: the two rules whose sid another file has left out and named, the five others written and reloaded',
+      (got['rules'], sorted(common.rules_in(common.RULES)), got['left_out'], got['reload']['why']),
+      (5, [1717001, 1717013, 1717014, 1717015, 1717016],
+       [{'sid': 1717011, 'type': 'programs', 'kind': 'extension', 'file': 'local.rules'},
+        {'sid': 1717012, 'type': 'programs', 'kind': 'extension', 'file': 'local.rules'}], 'changed'))
+status, got = applied()
+check('Apply again: nothing changed, the two still named', (got['changed'], len(got['left_out'])), (False, 2))
+os.remove(LOCAL)
+os.remove(os.path.join(common.RULES_DIR, 'notes.txt'))
+status, got = applied()
+check('Apply once the other file has them no more: all seven written, none left out',
+      (got['rules'], got['left_out'], got['changed']), (7, [], True))
+
 # --- the removal ------------------------------------------------------------------------------------------------
 status, got = applied()
 check('(the rules there again)', box.exists('RULES') and box.exists('INSTALLED'), True)

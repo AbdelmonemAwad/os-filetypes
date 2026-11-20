@@ -144,7 +144,7 @@ out.grids = { types: [tg.search, tg.get, tg.set, tg.add, tg.del, tg.datakey, Obj
 const copy = function (o) { return JSON.parse(JSON.stringify(o)); };
 const base = { status: 'ok', enabled: true, project: false, first: 1717000, last: 1717999, block_possible: true,
     ids: { enabled: true, mode: 'ips', capture: 'netmap', interfaces: ['LAN', 'WAN'], running: true, last_error: null },
-    xgs: null, mtu_over: [], collisions: [], refused: [],
+    xgs: null, mtu_over: [], collisions: [], refused: [], taken: {}, left_out: [],
     rules: { file: true, count: 9, types: { programs: 'block', pdf: 'log' },
              kinds: { programs: { content: 1, extension: 2 }, pdf: { content: 1, extension: 1 } } }, pending: [],
     effective: { installed: true, cache: true, changed: 0, missing: 0, refused: 0, types: {
@@ -171,7 +171,8 @@ out.xgs_unread = show(function (s) { s.project = true; s.xgs = { read: false, wh
 out.changed = show(function (s) { s.effective.changed = 2; s.effective.types.programs = { want: 'block', rules: 7,
     in_force: { block: 6, log: 1 }, changed: 1, policies: ['drops to alerts'], missing: 0 }; });
 out.missing = show(function (s) { s.effective.missing = 9; });
-out.collision = show(function (s) { s.collisions = [{ sid: 1717001, source: 'other.rules' }]; });
+out.collision = show(function (s) { s.collisions = [{ sid: 1717001, source: 'other.rules' }];
+    s.left_out = [{ sid: 1717001, type: 'programs', kind: 'content', file: 'other.rules' }]; });
 out.refused = show(function (s) { s.refused = [{ sid: 1717001, said: 'error parsing signature x' }]; s.effective.refused = 1;
     s.effective.types.programs.refused = 1; s.last_apply.reload = { asked: false, why: 'unchanged' }; });
 out.loading = show(function (s) { s.reload.state = 'loading'; s.reload.loaded = false; });
@@ -220,6 +221,15 @@ show(function (s) { s.rules.kinds.programs = { content: 0, extension: 2 }; });
 out.types.force_magic_on = tf.force({}, programs);
 show(function (s) { s.refused = [{ sid: 1717001, said: 'x' }]; s.effective.refused = 1; s.effective.types.programs.refused = 1; });
 out.types.force_refused = tf.force({}, programs);
+const takenBoth = { programs: { content: 1, extension: 0, sids: [1717001], files: ['other.rules'] },
+                    pdf: { content: 1, extension: 0, sids: [1717501], files: ['local.rules'] } };
+show(function (s) { s.taken = takenBoth; s.rules.kinds.programs = { content: 0, extension: 2 };
+    delete s.rules.types.pdf; delete s.rules.kinds.pdf; });
+out.types.force_taken = tf.force({}, programs);
+out.types.force_all_taken = tf.force({}, Object.assign({}, pdf, { magic: '1', extension: '0' }));
+out.types.force_taken_off = tf.force({}, Object.assign({}, programs, { magic: '0' }));
+show(function (s) { s.taken = takenBoth; });
+out.types.force_taken_unapplied = tf.force({}, programs);
 
 /* Block in the dialog */
 show(function (s) { s.block_possible = false; });
@@ -269,6 +279,8 @@ out.said = {
     restarted: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, followed: true, loaded: { state: 'restarted', seconds: 2, refused: [] } } }),
     pending: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, followed: true, loaded: { state: 'pending', seconds: 30, refused: [] } } }),
     not_kept: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'unknown', seconds: 0, refused: [] } } }),
+    left_out: said({ status: 'ok', rules: 5, left_out: [{ sid: 1717011, type: 'programs', kind: 'extension', file: 'local.rules' }],
+                     reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'complete', seconds: 1, refused: [] } } }),
     failed: said({ status: 'failed', error: 'OSError: no space' })
 };
 console.log(JSON.stringify(out));
@@ -335,8 +347,9 @@ check('rules a policy changed: the rules card warn, the line with how many',
                '2 - the Types tab shows which.'))
 check('rules not installed yet: said', out['missing']['quiet'].get('ft-missing'),
       'Rules of the file not in the Intrusion Detection\'s installed rules yet: 9. Apply installs them.')
-check('a sid taken by another file: said, with the file', out['collision']['quiet'].get('ft-collision'),
-      'Signature ids of this plugin are taken by another rules file too: 1717001 (other.rules).')
+check("a rule not written, its sid another file's: said, with the file; the rules card warn",
+      (out['collision']['quiet'].get('ft-collision'), out['collision']['cards'][2][0]),
+      ('Not written, their signature ids taken by another rules file: 1717001 (other.rules).', 'warn'))
 check('rules Suricata refused when it last loaded them: said, after an Apply that asked nothing too, the rules card warn',
       (out['refused']['quiet'].get('ft-refused'), out['refused']['cards'][2][0]),
       ('Suricata refused 1 of these rules when it last loaded them; its log says why: Services: Intrusion Detection: '
@@ -385,6 +398,13 @@ check('In force: as set; Allow; set and not applied; changed by a policy; not in
        '<span class="text-danger">Suricata is not running</span>'])
 check('In force: rules of the type Suricata refused - counted, never "as set"', t['force_refused'],
       '<span class="text-danger">1 refused by Suricata</span>')
+check("In force: a type's rules another file has the sids of - not written, counted with the file; a type with all "
+      'its rules so is said too, not "-"; its match turned off, nothing left out; the rule still in the file from '
+      'before the other file took its sid, not applied yet',
+      [t['force_taken'], t['force_all_taken'], t['force_taken_off'], t['force_taken_unapplied']],
+      ['<span class="text-danger ft-wrap">1 not written: their ids taken by other.rules</span>',
+       '<span class="text-danger ft-wrap">1 not written: their ids taken by local.rules</span>',
+       '<span class="text-success">as set</span>', '<span class="text-warning">not applied yet</span>'])
 check('In force: By content or By extension saved and not applied - turned off with their rules still in the file, '
       'or on with none there - not applied yet, never "as set"', [t['force_magic_off'], t['force_ext_off'],
                                                                    t['force_magic_on']],
@@ -423,6 +443,9 @@ check('what Apply says of a reload Suricata did not take at once: starting; star
                       'has started.'],
        ['text-muted', "Rules written: 3. Suricata's log is not kept on this firewall (System: Settings: Logging): the "
                       "reload is not followed."]])
+check("what Apply says of a rule not written, its sid another file's: named with the file, in red", s['left_out'],
+      ['alert alert-danger', 'Rules written: 5. Suricata loaded them in 1 s. Not written, their signature ids taken by '
+                             'another rules file: 1717011 (local.rules).'])
 check('what Apply says: the Intrusion Detection off; nothing changed; no rule; Suricata not running; still loading; '
       'refused; failed',
       [s['off'], s['same'], s['none'], s['stopped'], s['loading'], s['refused'], s['failed']],

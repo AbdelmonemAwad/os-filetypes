@@ -120,6 +120,23 @@
             return out;
         }
 
+        /* a text of lang._() for markup: the template as Volt escaped it, each %s given a value the API escaped
+           already, or digits - put in as it is, never read as a replacement pattern */
+        function fill_html(template, values) {
+            let out = template;
+            $.each(values, function (i, value) {
+                out = out.replace('%s', function () {
+                    return String(value);
+                });
+            });
+            return out;
+        }
+
+        /* rules not written, as "sid (file)": another rules file has their signature ids */
+        function taken_list(rules) {
+            return $.map(rules || [], function (r) { return r.sid + ' (' + r.file + ')'; }).join(', ');
+        }
+
         /* the rules of a type set Block where Block cannot block: IDS mode, or an appliance that takes each connection
            after its first packets */
         function blocked_types() {
@@ -185,7 +202,9 @@
             const types = rules.types || {};
             const logged = $.map(Object.keys(types), function (id) { return types[id] === 'log' ? id : null; }).length;
             const blocking = $.map(Object.keys(types), function (id) { return types[id] === 'block' ? id : null; }).length;
-            const trouble = (eff && (eff.changed || (ids.enabled && eff.missing))) || (status.collisions || []).length || refused ||
+            /* rules the settings make that are not written: another rules file has their signature ids */
+            const left = status.left_out || [];
+            const trouble = (eff && (eff.changed || (ids.enabled && eff.missing))) || left.length || refused ||
                 (ids.enabled && rl.loaded === false);
             cls = !on || !rules.count ? '' : (rl.state === 'failed' ? 'bad' : (trouble ? 'warn' : 'ok'));
             $cards.append(card(cls, 'fa-list', "{{ lang._('Rules') }}", rules.count ? count(rules.count) : "{{ lang._('none') }}",
@@ -220,9 +239,8 @@
                 [eff.changed]) : '').toggle(on && !!ids.enabled && !!(eff && eff.changed));
             $('#ft-missing').text(eff && eff.missing ? fill("{{ lang._('Rules of the file not in the Intrusion Detection\'s installed rules yet: %s. Apply installs them.') }}",
                 [eff.missing]) : '').toggle(on && !!ids.enabled && !!(eff && eff.missing));
-            $('#ft-collision').text((status.collisions || []).length ? fill("{{ lang._('Signature ids of this plugin are taken by another rules file too: %s.') }}",
-                [$.map(status.collisions, function (c) { return c.sid + ' (' + c.source + ')'; }).join(', ')]) : '')
-                .toggle(!!(status.collisions || []).length);
+            $('#ft-collision').text(left.length ? fill("{{ lang._('Not written, their signature ids taken by another rules file: %s.') }}",
+                [taken_list(left)]) : '').toggle(on && !!left.length);
             $('#ft-refused').text(refused ? fill("{{ lang._('Suricata refused %s of these rules when it last loaded them; its log says why: Services: Intrusion Detection: Log File.') }}",
                 [refused]) : '').toggle(on && !!refused);
             const following = on && !!ids.enabled && ids.running !== false;
@@ -275,7 +293,12 @@
             if ((loaded.refused || []).length) {
                 parts.push(fill("{{ lang._('Suricata refused %s of them.') }}", [loaded.refused.length]));
             }
-            return [loaded.state !== 'failed' && !(loaded.refused || []).length, parts.join(' ')];
+            if ((data.left_out || []).length) {
+                parts.push(fill("{{ lang._('Not written, their signature ids taken by another rules file: %s.') }}",
+                    [taken_list(data.left_out)]));
+            }
+            return [loaded.state !== 'failed' && !(loaded.refused || []).length && !(data.left_out || []).length,
+                parts.join(' ')];
         }
 
         function apply($button, $progress, $result, save) {
@@ -355,15 +378,19 @@
                         /* what make_rules.py writes for the row as saved: nothing for Allow; a rule for each text
                            with By content on, for each extension with By extension on - compared with the file
                            kind by kind, so a match turned on or off and not applied is said too */
+                        /* rules of the type whose signature ids another rules file has are never written */
+                        const taken = (status.taken || {})[row.id] || {'content': 0, 'extension': 0, 'files': []};
                         const set = row.action !== 'allow';
-                        const contents = set && row.magic === '1' ? (row.contents || []).length : 0;
-                        const extensions = set && row.extension === '1' ? (row.extensions || []).length : 0;
+                        const magic = set && row.magic === '1', ext = set && row.extension === '1';
+                        const contents = magic ? Math.max(0, (row.contents || []).length - taken.content) : 0;
+                        const extensions = ext ? Math.max(0, (row.extensions || []).length - taken.extension) : 0;
+                        const lost = (magic ? taken.content : 0) + (ext ? taken.extension : 0);
                         const wants = contents + extensions > 0;
                         if ((wants ? row.action : undefined) !== written || contents !== kinds.content ||
                                 extensions !== kinds.extension) {
                             return '<span class="text-warning">' + "{{ lang._('not applied yet') }}" + '</span>';
                         }
-                        if (!written) {
+                        if (!written && !lost) {
                             return '<span class="text-muted">-</span>';
                         }
                         if (!status.ids.enabled) {
@@ -372,22 +399,26 @@
                         if (status.ids.running === false) {
                             return '<span class="text-danger">' + "{{ lang._('Suricata is not running') }}" + '</span>';
                         }
-                        const eff = status.effective && status.effective.types ? status.effective.types[row.id] : null;
-                        if (!eff) {
+                        const eff = written && status.effective && status.effective.types ? status.effective.types[row.id] : null;
+                        if (written && !eff) {
                             return '<span class="text-muted">' + "{{ lang._('not known') }}" + '</span>';
                         }
-                        if (eff.missing) {
+                        if (eff && eff.missing) {
                             return '<span class="text-warning">' + "{{ lang._('not installed yet') }}" + '</span>';
                         }
                         /* the last reload asked has not brought them into Suricata: under way, starting, lost, failed */
-                        if (status.reload && status.reload.loaded === false) {
+                        if (eff && status.reload && status.reload.loaded === false) {
                             return '<span class="text-warning">' + "{{ lang._('not loaded yet') }}" + '</span>';
                         }
                         /* rules of the type Suricata refused when it last loaded them: not in force, whatever the
-                           copy says; the template stays as Volt escaped it, the count is digits */
-                        if (eff.refused) {
-                            return '<span class="text-danger">' + "{{ lang._('%s refused by Suricata') }}".replace('%s',
-                                count(eff.refused)) + '</span>';
+                           copy says */
+                        if (eff && eff.refused) {
+                            return '<span class="text-danger">' + fill_html("{{ lang._('%s refused by Suricata') }}",
+                                [count(eff.refused)]) + '</span>';
+                        }
+                        if (lost) {
+                            return '<span class="text-danger ft-wrap">' + fill_html("{{ lang._('%s not written: their ids taken by %s') }}",
+                                [count(lost), taken.files.join(', ')]) + '</span>';
                         }
                         if (!eff.changed) {
                             return '<span class="text-success">' + "{{ lang._('as set') }}" + '</span>';

@@ -21,7 +21,8 @@
   (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
   changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the rule
   cache (`configctl ids query rules`); the rules Suricata refused when it last loaded them - a reload or a start -
-  from its log, by type; and any rule of another file inside this plugin's signature ids.
+  from its log, by type; and any rule of another file of the rule directory inside this plugin's signature ids,
+  by type - make_rules.py never writes such a rule, and the page names it.
 - **the last Apply**, as make_rules.py kept it, and **the last reload asked** read in Suricata's log now
   (make_rules.outcome()): loaded, under way, starting, lost to a start, failed - so a line of the page clears itself
   once Suricata has the rules, and In force says "not loaded yet" until then; and **the matches** of today
@@ -134,25 +135,42 @@ def file_rules(catalogue):
     return {'file': found is not None, 'count': len(found or {}), 'types': types, 'kinds': kinds, 'sids': found or {}}
 
 
-def pending(conf, catalogue, written):
+def pending(conf, catalogue, written, taken=None):
     """The types whose saved settings make other rules than the file holds, by sid and action (make_rules.build()):
     a change saved and not applied yet - the action, By content or By extension - type by type, in the catalogue's
     order."""
-    wanted = {r['sid']: r['action'] for r in make_rules.build(conf, catalogue)}
+    wanted = {r['sid']: r['action'] for r in make_rules.build(conf, catalogue, taken)}
     names = common.by_sid(catalogue)
     differ = {names[sid][0] for sid in set(wanted) | set(written) if sid in names and wanted.get(sid) != written.get(sid)}
     return [kind['id'] for kind in catalogue['types'] if kind['id'] in differ]
 
 
+def taken_by_type(catalogue, taken):
+    """For each type, its rules whose signature id another rules file has: {type: {'content': n, 'extension': n,
+    'sids': [...], 'files': [...]}} - whatever the type is set to, so the grid can say it for a row as saved."""
+    names = common.by_sid(catalogue)
+    out = {}
+    for sid in sorted(taken):
+        if sid not in names:
+            continue
+        entry = out.setdefault(names[sid][0], {'content': 0, 'extension': 0, 'sids': [], 'files': []})
+        entry[names[sid][1]] += 1
+        entry['sids'].append(sid)
+        if taken[sid] not in entry['files']:
+            entry['files'].append(taken[sid][:120])
+    return out
+
+
 def rule_cache(catalogue):
     """The Intrusion Detection's rule cache for the plugin's block (`configctl ids query rules`, core 26.7.9's
     queryInstalledRules.py): ({sid: the policy that changed the rule, '' where none, 'Rules' for the owner's own
-    change there}, [every rule of another file inside the block], None) - or (None, [], why)."""
+    change there}, None) - or (None, why). Only this plugin's file is read there: another file's rules inside the
+    block are read in the rule directory itself (common.taken_sids())."""
     data, why = common.configctl_json(['ids', 'query', 'rules', '0', '0', 'sid/%d*' % (catalogue['first'] // 1000),
                                        'sid'], RULES_TIMEOUT)
     if data is None or not isinstance(data.get('rows'), list):
-        return None, [], why or 'no rows in the answer'
-    policies, collisions = {}, []
+        return None, why or 'no rows in the answer'
+    policies = {}
     for row in data['rows']:
         if not isinstance(row, dict):
             continue
@@ -160,15 +178,11 @@ def rule_cache(catalogue):
             sid = int(row.get('sid'))
         except (TypeError, ValueError):
             continue
-        if not catalogue['first'] <= sid <= catalogue['last']:
-            continue
-        source = str(row.get('source') or '')
-        if source != common.FILENAME:
-            collisions.append({'sid': sid, 'source': source[:120]})
+        if not catalogue['first'] <= sid <= catalogue['last'] or str(row.get('source') or '') != common.FILENAME:
             continue
         policy = row.get('matched_policy')
         policies[sid] = 'Rules' if policy == '__manual__' else str(policy or '')[:120]
-    return policies, collisions, None
+    return policies, None
 
 
 def refusals(written, record):
@@ -194,9 +208,9 @@ def effective(catalogue, written, refused=()):
     opnsense.rules/, which installRules.py writes with the policies and the owner's changes in Rules applied and
     Suricata loads - each rule's action there, or off where it is commented out - and from the rule cache the policy
     that made a rule differ. Per type {'want', 'rules', 'in_force': {action: count}, 'changed', 'policies',
-    'missing', 'refused'}; and every rule of another file inside the block ('collisions')."""
+    'missing', 'refused'}."""
     installed = common.rules_in(common.INSTALLED)
-    policies, collisions, why = rule_cache(catalogue)
+    policies, why = rule_cache(catalogue)
     names = common.by_sid(catalogue)
     refused = {r['sid'] for r in refused}
     types = {}
@@ -224,7 +238,7 @@ def effective(catalogue, written, refused=()):
            'refused': sum(t['refused'] for t in types.values()), 'cache': policies is not None}
     if why:
         out['why'] = why
-    return out, collisions
+    return out
 
 
 def main():
@@ -250,14 +264,18 @@ def main():
         out['block_possible'] = ids['mode'] == 'ips' and not uninspected
         written = file_rules(catalogue)
         out['rules'] = {key: written[key] for key in ('file', 'count', 'types', 'kinds')}
-        out['pending'] = pending(conf, catalogue, written['sids'])
+        taken = common.taken_sids(catalogue)
+        out['collisions'] = [{'sid': sid, 'source': taken[sid][:120]} for sid in sorted(taken)]
+        out['taken'] = taken_by_type(catalogue, taken)
+        out['left_out'] = make_rules.left_out(conf, catalogue, taken)
+        out['pending'] = pending(conf, catalogue, written['sids'], taken)
         out['last_apply'] = common.read_json('apply.json')
         record = (out['last_apply'] or {}).get('last_reload')
         if ids['enabled'] and written['file']:
             out['refused'] = refusals(written['sids'], record)
-            out['effective'], out['collisions'] = effective(catalogue, written['sids'], out['refused'])
+            out['effective'] = effective(catalogue, written['sids'], out['refused'])
         else:
-            out['effective'], out['collisions'], out['refused'] = None, [], []
+            out['effective'], out['refused'] = None, []
         out['reload'] = reload_view(record)
         summary = matches.read(catalogue)
         today, blocked = matches.counts(summary['rows'])

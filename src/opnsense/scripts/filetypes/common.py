@@ -200,6 +200,38 @@ def by_sid(catalogue):
 RULE = re.compile(r'^(#?)\s*(alert|drop|reject|rejectsrc|rejectdst|rejectboth|pass)\s.*\bsid:\s*(\d+)\s*;')
 
 
+TAKEN = re.compile(rb'\bsid\s*:\s*(\d+)\s*;')
+
+
+def taken_sids(catalogue):
+    """{sid: file} for each signature id of the plugin's block that another rules file of the rule directory has -
+    any file installRules.py installs (*.rules), a rule commented out among them, which a policy or the owner can
+    turn on. Of two rules with one sid Suricata keeps the one it loads first, unless the second has a higher rev
+    (detect-parse.c, "Duplicate signature"), and installRules.py lists the files in the order it finds them: so the
+    plugin leaves such a rule out rather than ever displace another file's."""
+    found = {}
+    try:
+        names = sorted(os.listdir(RULES_DIR))
+    except OSError:
+        return found
+    block = str(catalogue['first'] // 1000).encode()
+    for name in names:
+        if name == FILENAME or name.startswith('.') or not name.endswith('.rules'):
+            continue
+        try:
+            with open(os.path.join(RULES_DIR, name), 'rb') as handle:
+                data = handle.read()
+        except OSError:
+            continue
+        if block not in data:
+            continue
+        for m in TAKEN.finditer(data):
+            sid = int(m.group(1))
+            if catalogue['first'] <= sid <= catalogue['last']:
+                found.setdefault(sid, name)
+    return found
+
+
 def rules_in(path):
     """{sid: action} of a rules file - a rule commented out as 'off' - or None where there is no such file."""
     try:

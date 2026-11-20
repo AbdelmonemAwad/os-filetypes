@@ -167,17 +167,27 @@ changed = changed.replace('alert http any any -> any any (msg:"FILETYPES PDF doc
 box.write('INSTALLED', changed)
 box.answers[('ids', 'query', 'rules')] = cache_rows({1717011: 'drops to alerts', 1717511: '__manual__'},
                                                     extra=[{'sid': 1717001, 'source': 'other.rules', 'action': 'alert',
-                                                            'enabled': 1, 'matched_policy': None},
+                                                            'enabled': 1, 'matched_policy': 'not ours'},
                                                            {'sid': 2017170, 'source': 'emerging-x.rules',
                                                             'action': 'alert', 'enabled': 1}])
+OTHER = os.path.join(common.RULES_DIR, 'other.rules')
+box.write(OTHER, 'alert tcp any any -> any any (msg:"x"; sid:1717001; rev:1;)\n')
+box.write(os.path.join(common.RULES_DIR, 'emerging-x.rules'), 'alert tcp any any -> any any (msg:"y"; sid:2017170; rev:3;)\n')
 code, got = run()
-check('a policy and a change in Rules: two rules do other than their type says',
+check('a policy and a change in Rules: two rules do other than their type says, the policy of another file\'s rule '
+      'of the same sid not taken for ours',
       (got['effective']['changed'], got['effective']['types']['programs']['in_force'],
        got['effective']['types']['programs']['policies'], got['effective']['types']['pdf']['in_force'],
        got['effective']['types']['pdf']['policies']),
       (2, {'block': 6, 'log': 1}, ['drops to alerts'], {'log': 1, 'off': 1}, ['Rules']))
-check('a rule of another file inside the block: said; one outside it (2017170, which the query\'s like matches): not',
+check('a rule of another file of the rule directory inside the block: said; one outside it (2017170): not',
       got['collisions'], [{'sid': 1717001, 'source': 'other.rules'}])
+check('that sid by type, and the rule the settings make that the next Apply leaves out; programs waits for it',
+      (got['taken'], got['left_out'], got['pending']),
+      ({'programs': {'content': 1, 'extension': 0, 'sids': [1717001], 'files': ['other.rules']}},
+       [{'sid': 1717001, 'type': 'programs', 'kind': 'content', 'file': 'other.rules'}], ['programs']))
+os.remove(OTHER)
+os.remove(os.path.join(common.RULES_DIR, 'emerging-x.rules'))
 
 box.answers[('ids', 'query', 'rules')] = []
 code, got = run()

@@ -26,7 +26,9 @@ extension is on), with the signature ids types.json gives - in the form the lab 
     alert http any any -> any any (msg:"FILETYPES PDF documents: content PDF document"; filemagic:"PDF document"; sid:1717501; rev:1;)
 
 Allow writes no rule. Off, or every type Allow: no file. A drop is a drop only in IPS mode; in IDS mode Suricata
-listens, and it is the page that says Block is logged only there.
+listens, and it is the page that says Block is logged only there. A rule whose signature id another rules file of
+the directory has is not written (common.taken_sids()): of two rules with one sid Suricata refuses one, and which
+depends on the order of the files; the answer names it, and so does the page.
 
 THE RELOAD is asked where the file changed, where the installed rules do not carry it as they should (the file
 there and no copy installed, or the reverse), and where the last reload asked did not bring the rules into
@@ -79,8 +81,9 @@ HEADER = (
 )
 
 
-def build(conf, catalogue):
-    """The rules the settings make, in the catalogue's order: [{'sid', 'action', 'keyword', 'value', 'type', 'line'}]."""
+def made(conf, catalogue):
+    """Every rule the settings make, in the catalogue's order: [{'sid', 'action', 'keyword', 'value', 'type', 'kind'
+    ('content' or 'extension'), 'line'}]."""
     rules = []
     if not conf['enabled']:
         return rules
@@ -92,15 +95,30 @@ def build(conf, catalogue):
             continue
         found = []
         if chosen['magic']:
-            found += [(e['sid'], 'filemagic', e['text'], 'content %s' % e['text'], e.get('rev', 1)) for e in kind['magic']]
+            found += [(e['sid'], 'filemagic', e['text'], 'content', 'content %s' % e['text'], e.get('rev', 1))
+                      for e in kind['magic']]
         if chosen['extension']:
-            found += [(e['sid'], 'fileext', e['ext'], 'extension .%s' % e['ext'], e.get('rev', 1)) for e in kind['extensions']]
-        for sid, keyword, value, what, rev in found:
+            found += [(e['sid'], 'fileext', e['ext'], 'extension', 'extension .%s' % e['ext'], e.get('rev', 1))
+                      for e in kind['extensions']]
+        for sid, keyword, value, how, what, rev in found:
             msg = 'FILETYPES %s: %s' % (kind['name'], what)
             rules.append({'sid': sid, 'action': action, 'keyword': keyword, 'value': value, 'type': kind['id'],
-                          'line': '%s %s any any -> any any (msg:"%s"; %s:"%s"; sid:%d; rev:%d;)'
-                                  % (action, protocol, msg, keyword, value, sid, rev)})
+                          'kind': how, 'line': '%s %s any any -> any any (msg:"%s"; %s:"%s"; sid:%d; rev:%d;)'
+                                               % (action, protocol, msg, keyword, value, sid, rev)})
     return rules
+
+
+def build(conf, catalogue, taken=None):
+    """The rules the settings make and the file holds, in the catalogue's order: made()'s, less any whose signature
+    id another rules file has (taken: common.taken_sids()), which the plugin never displaces."""
+    return [r for r in made(conf, catalogue) if r['sid'] not in (taken or {})]
+
+
+def left_out(conf, catalogue, taken):
+    """The rules the settings make that are not written, their signature ids another rules file's: [{'sid', 'type',
+    'kind', 'file'}]."""
+    return [{'sid': r['sid'], 'type': r['type'], 'kind': r['kind'], 'file': taken[r['sid']]}
+            for r in made(conf, catalogue) if r['sid'] in (taken or {})]
 
 
 def text_of(rules, catalogue):
@@ -352,10 +370,12 @@ def apply(argv):
     root = common.read_config()
     conf = common.settings(root, catalogue)
     ids = common.ids_settings(root)
-    rules = build(conf, catalogue)
+    taken = common.taken_sids(catalogue)
+    rules = build(conf, catalogue, taken)
     content = text_of(rules, catalogue)
     answer = {'status': 'ok', 'enabled': conf['enabled'], 'rules': len(rules), 'file': content is not None,
               'types': {r['type']: conf['types'][r['type']]['action'] for r in rules},
+              'left_out': left_out(conf, catalogue, taken),
               'ids': {'enabled': ids['enabled'], 'mode': ids['mode']}}
     if '--print' in argv:
         answer['text'] = content or ''
@@ -382,8 +402,11 @@ def apply(argv):
     if why and (answer['reload'].get('loaded') or {}).get('state') in ('restarted', 'pending'):
         answer['reload']['followed'] = follow_later()
     if answer['changed']:
-        common.log('rules written: %d (%s)%s' % (
+        common.log('rules written: %d (%s)%s%s' % (
             len(rules), ', '.join('%s %s' % (k, v) for k, v in sorted(answer['types'].items())) or 'none',
+            '; not written, the sid another file\'s: %s' % ', '.join('%d (%s)' % (r['sid'], r['file'])
+                                                                     for r in answer['left_out'])
+            if answer['left_out'] else '',
             '' if ids['enabled'] else '; the Intrusion Detection is off, so they act once it is on'))
     return answer
 
