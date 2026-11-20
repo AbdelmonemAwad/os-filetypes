@@ -7,7 +7,7 @@
   {
    "id": "programs",
    "name": "Windows programs and libraries",
-   "note": "By content: PE32, the header of a Windows program or library. An installer package (msi) by its extension only.",
+   "note": "By content: PE32, the header of a Windows program or library. An installer package (msi) by its extension only, and com takes a page whose address ends in .com too.",
    "magic": [
     {"sid": 1717001, "text": "PE32", "measured": "PE32 executable for MS Windows 0.00 (GUI), Intel i386"}
    ],
@@ -23,7 +23,7 @@
   {
    "id": "scripts",
    "name": "Scripts",
-   "note": "By extension only: libmagic names a script as plain text.",
+   "note": "By extension only: libmagic names a script as plain text. js takes the scripts of every page served over HTTP too.",
    "magic": [],
    "extensions": [
     {"sid": 1717111, "ext": "js"},

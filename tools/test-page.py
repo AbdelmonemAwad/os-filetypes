@@ -377,7 +377,14 @@ t = out['types']
 check('a type: its name, its extensions and texts, its note',
       t['type'], '<span class="ft-wrap"><b>Windows programs and libraries</b><span class="ft-sub" dir="ltr">.exe .dll · PE32'
                  '</span><span class="ft-sub">By content: PE32, the header of a Windows program or library. An installer '
-                 'package (msi) by its extension only.</span></span>')
+                 'package (msi) by its extension only, and com takes a page whose address ends in .com too.</span></span>')
+notes = {m.group(1): m.group(2) for m in re.finditer(r"'(\w+)': \{'name': \"[^\"]*\", 'note': \"\{\{ lang\._\('([^']*)'\) \}\}\"",
+                                                     TEXT)}
+dialog = open(os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'controllers', 'OPNsense', 'FileTypes', 'forms',
+                           'dialogType.xml'), encoding='utf-8').read()
+check('how far a rule reaches, said: js takes the scripts of every page over HTTP, com an address ending in .com, '
+      'Block an upload too', ('scripts of every page served over HTTP' in notes['scripts'],
+                              'address ends in .com' in notes['programs'], 'an upload too' in dialog), (True, True, True))
 check('Block, and Block where it cannot block', (t['action'], t['action_logged_only']),
       ('<span class="text-danger">Block</span>', '<span class="text-danger">Block</span> <span class="text-muted">logged '
                                                   'only, as things stand</span>'))

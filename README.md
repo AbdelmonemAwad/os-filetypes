@@ -82,6 +82,15 @@ An Office document with macros is named by libmagic exactly as its plain form (m
 2007+ documents by content takes those too, and Office documents with macros catches only what carries its
 own extension - which the sender chooses.
 
+How far a rule reaches: to Suricata every HTTP body is a file - a response named by its Content-Disposition, else
+by the last part of its address, and a request body too, so a file uploaded (a PUT, a form's POST) is matched as a
+download is - and an extension matches the end of that name. So:
+
+- **js** (Scripts) takes the scripts of every page served over plain HTTP, the firewall's own GUI where it is
+  served so among them: set to Block, those pages break; set to Log, they fill the Matches tab;
+- **com** (Windows programs and libraries) takes any address that ends in .com, such as `/go/www.example.com`;
+- **an upload** of a type set to Block is dropped as a download is.
+
 ## What it does not do
 
 - **a file in HTTPS or QUIC** - both carry it encrypted, and Suricata does not see it.

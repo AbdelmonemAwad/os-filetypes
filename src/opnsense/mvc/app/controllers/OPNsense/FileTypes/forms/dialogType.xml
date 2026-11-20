@@ -7,7 +7,7 @@
         <id>type.action</id>
         <label>Action</label>
         <type>dropdown</type>
-        <help>Allow writes no rule. Log raises an alert for each file of this type, shown on this page and in the Intrusion Detection's alerts. Block drops the file, in IPS mode only: the download stops before the file arrives, and the client waits until it gives up. Block is not offered in IDS mode, nor on an appliance whose coprocessor takes a connection after its first packets.</help>
+        <help>Allow writes no rule. Log raises an alert for each file of this type sent over HTTP - a download, and an upload too - shown on this page and in the Intrusion Detection's alerts. Block drops it, in IPS mode only: the transfer stops before the file arrives, and the client waits until it gives up. Block is not offered in IDS mode, nor on an appliance whose coprocessor takes a connection after its first packets.</help>
     </field>
     <field>
         <id>type.magic</id>
