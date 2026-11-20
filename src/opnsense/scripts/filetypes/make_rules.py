@@ -35,7 +35,9 @@ wherever this file or its installed copy was there, so nothing of the plugin is 
 configctl returns once installRules.py has run and the signal is sent: Suricata loads the rules after it. So where
 Suricata runs, its log is read a second at a time, LOADED_WAIT seconds at most, for its "rule reload complete"
 line, and for every rule of this file it refused ("error parsing signature ... os-filetypes.rules") - the answer
-says which, or that it was still loading.
+says which, or that it was still loading. The log is OPNsense's own day files (common.log_files()), never the
+latest.log link; where OPNsense keeps no log (System: Settings: Logging, local logging off), the reload is not
+followed, and configd's OK is taken for its end.
 
 Never fails its caller: one JSON answer, exit 0. The last Apply's answer is kept in /var/db/os-filetypes/apply.json
 for the page. One Apply at a time (common.Lock).
@@ -137,51 +139,68 @@ def matches_install(content):
     return (copy and listed) if content is not None else not (copy or listed)
 
 
+def reloaded(text):
+    """What Suricata's log after a reload's mark says of it: (state, [what it said of each rule of this file it
+    refused]) - complete for a "rule reload complete" after a "rule reload starting", failed for a reload that kept
+    the rules it had and none complete since, loading for one begun and not ended, pending for none begun."""
+    state, refused, begun = 'pending', [], False
+    for kind, what in common.events(text):
+        if kind == 'reload':
+            state, refused, begun = 'loading', [], True
+        elif kind == 'refused' and begun:
+            refused.append(what[:300])
+        elif kind == 'reloaded' and begun:
+            return 'complete', refused
+        elif kind == 'failed' and begun:
+            state, begun = 'failed', False
+    return state, refused
+
+
 def loaded(mark, wait=None, sleep=None):
-    """Suricata's log read from the mark, once and then once a second, wait seconds at most - a count of looks, not
-    a clock, so the wait ends whatever the clock does: {'state': 'complete', 'failed', 'loading' or 'unknown',
-    'refused': [what Suricata said of each rule of this file it refused], 'seconds'}."""
+    """Suricata's log read after the mark, once and then once a second, wait seconds at most - a count of looks, not
+    a clock, so the wait ends whatever the clock does: {'state': 'complete', 'failed', 'loading', 'pending' or
+    'unknown', 'refused': [what Suricata said of each rule of this file it refused], 'seconds'}. Unknown where the
+    log cannot be read, or where no file of it is there at the end: syslog-ng writes none (System: Settings:
+    Logging, local logging off), and the reload is not followed."""
     wait = int(LOADED_WAIT if wait is None else wait)
     sleep = sleep or time.sleep
     started = time.monotonic()
-    refused = []
+    state, refused = 'pending', []
     for look in range(wait + 1):
-        gained = common.log_since(mark)
+        gained = common.log_after(mark)
         if gained is None:
-            return {'state': 'unknown', 'refused': [], 'seconds': int(round(time.monotonic() - started))}
-        refused = [common.message_of(line) for line in gained.splitlines()
-                   if 'error parsing signature' in line and common.FILENAME in line]
-        state = None
-        if 'rule reload complete' in gained:
-            state = 'complete'
-        elif any(s in gained for s in ('initializing detection engine failed', 'failed to load yaml',
-                                        'failed to properly setup yaml')):
-            state = 'failed'
-        if state is not None:
-            return {'state': state, 'refused': refused, 'seconds': int(round(time.monotonic() - started))}
+            state, refused = 'unknown', []
+            break
+        state, refused = reloaded(gained)
+        if state in ('complete', 'failed'):
+            break
         if look < wait:
             sleep(1)
-    return {'state': 'loading', 'refused': refused, 'seconds': int(round(time.monotonic() - started))}
+    if state in ('pending', 'loading') and not common.log_files():
+        state = 'unknown'
+    return {'state': state, 'refused': refused, 'seconds': int(round(time.monotonic() - started))}
 
 
 def settled(reload):
     """Whether the last Apply's reload, where it asked one, ended with the rules in Suricata: configd's OK and
-    Suricata's "rule reload complete". One that did not - Suricata not running, still loading, configd's error - is
-    asked again at the next Apply, the file unchanged or not."""
+    Suricata's "rule reload complete" - or configd's OK alone where Suricata's log is not kept, so its end cannot be
+    seen. One that did not - Suricata not running, still loading, configd's error - is asked again at the next
+    Apply, the file unchanged or not."""
     if not isinstance(reload, dict) or not reload.get('asked'):
         return True
-    return reload.get('answer') == 'OK' and (reload.get('loaded') or {}).get('state') == 'complete'
+    state = (reload.get('loaded') or {}).get('state')
+    return reload.get('answer') == 'OK' and state in ('complete', 'unknown')
 
 
-def reload_ids(why, wait=None):
-    """`configctl ids reload`, and where Suricata runs its own reload waited for: {'asked': True, 'why', 'answer',
-    'running', 'loaded'}."""
-    mark = common.log_mark()
+def reload_ids(why, wait=None, kept=True):
+    """`configctl ids reload`, and where Suricata runs its own reload waited for in its log - where the log is kept
+    (common.log_kept()): {'asked': True, 'why', 'answer', 'running', 'loaded'}."""
+    mark = common.log_mark() if kept else None
     answer, problem = common.configctl(['ids', 'reload'], RELOAD_TIMEOUT)
     out = {'asked': True, 'why': why, 'answer': answer if answer is not None else problem}
     out['running'] = common.suricata_running()
     if out['running']:
-        out['loaded'] = loaded(mark, wait)
+        out['loaded'] = loaded(mark, wait) if mark is not None else {'state': 'unknown', 'refused': [], 'seconds': 0}
     return out
 
 
@@ -210,7 +229,7 @@ def apply(argv):
             elif content is not None and not settled(last.get('reload')):
                 why = 'again'
         if why:
-            answer['reload'] = reload_ids(why)
+            answer['reload'] = reload_ids(why, kept=common.log_kept(root))
         else:
             answer['reload'] = {'asked': False, 'why': 'unchanged' if ids['enabled'] else 'ids off'}
         answer['at'] = common.now()
@@ -227,7 +246,12 @@ def remove():
         there = current() is not None or any(installed())
         changed = write(None)
         answer = {'status': 'ok', 'removed': changed}
-        answer['reload'] = reload_ids('removed') if there else {'asked': False, 'why': 'nothing installed'}
+        kept = True
+        try:
+            kept = common.log_kept(common.read_config())
+        except (OSError, SyntaxError):          # SyntaxError: ElementTree's ParseError
+            pass
+        answer['reload'] = reload_ids('removed', kept=kept) if there else {'asked': False, 'why': 'nothing installed'}
     if there:
         common.log('rules taken out: File Types is being removed')
     return answer

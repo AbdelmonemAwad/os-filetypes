@@ -35,9 +35,14 @@ FILENAME = 'os-filetypes.rules'
 RULES = os.path.join(RULES_DIR, FILENAME)
 INSTALLED = '/usr/local/etc/suricata/opnsense.rules/' + FILENAME
 INSTALLED_LIST = '/usr/local/etc/suricata/installed_rules.yaml'
-# Suricata's own log, as OPNsense keeps it (Services: Intrusion Detection: Log File): the day's file and this
-# name for it; and its events, where the alerts are
-SURICATA_LOG = '/var/log/suricata/latest.log'
+# Suricata's own log, as OPNsense keeps it (core 26.7.9): Suricata logs through syslog alone, and syslog-ng
+# writes each day's lines to /var/log/suricata/suricata_YYYYMMDD.log (syslog-ng-local.conf); log_archive renames
+# a file that outgrows System: Settings: Logging's maximum size to suricata_YYYYMMDD.NNNN.log, which sorts before
+# the day's own name. Its Log File page reads these files themselves, newest name first (log_matcher.py), and so
+# does this: latest.log is a link log_archive moves once an hour, at minute 1, so a day's first line - an Apply's
+# own reload on a quiet day - is in a file it does not name until then. And Suricata's events, where the alerts are.
+LOG_DIR = '/var/log/suricata'
+LOG_FILE = re.compile(r'\Asuricata_\d{8}(?:\.\d+)?\.log\Z')
 EVE = '/var/log/suricata/eve.json'
 STATE = '/var/db/os-filetypes'
 CONFIGCTL = '/usr/local/sbin/configctl'
@@ -261,49 +266,173 @@ def suricata_running(timeout=10):
     return None
 
 
-# --- Suricata's log since a point ------------------------------------------------------------------------------
+# --- Suricata's log --------------------------------------------------------------------------------------------
 
-def log_mark(path=None):
-    """Where Suricata's log ends now: (its inode, its size), or None where it cannot be read."""
+LOG_MOST = 4194304      # bytes read at most after a mark: the first after it, where a reload's end is
+LOG_TAIL = 1048576      # bytes read at most from the log's end: its last load and its last error
+
+# What Suricata 8.0.8 says of its rules as it loads them (suricata.c LogVersion(), tm-threads.c
+# TmThreadWaitOnThreadRunning(), detect-engine.c DetectEngineReload(), detect-engine-loader.c)
+STARTING = 'This is Suricata version'
+STARTED = 'Engine started.'
+RELOAD = 'rule reload starting'
+RELOADED = 'rule reload complete'
+RELOAD_FAILED = ('initializing detection engine failed', 'failed to load yaml', 'failed to properly setup yaml')
+REFUSED = 'error parsing signature'
+LEVEL = re.compile(r'<(Error|Warning|Notice|Info|Config|Perf|Debug)>\s*--\s*(.*)$')
+
+
+def log_kept(root):
+    """Whether OPNsense writes its logs on this firewall (System: Settings: Logging, local logging; on by default):
+    syslog-ng-local.conf writes no file at all unless OPNsense.Syslog.general.loglocal is 1."""
+    syslog = root.find('OPNsense/Syslog/general') if root is not None else None
+    value = syslog.findtext('loglocal') if syslog is not None else None
+    return value is None or value.strip() == '1'
+
+
+def log_files():
+    """Suricata's log files, oldest first, as [(path, inode, size)] - [] where there is none yet, None where the
+    directory cannot be read."""
     try:
-        info = os.stat(path or SURICATA_LOG)
+        names = sorted(n for n in os.listdir(LOG_DIR) if LOG_FILE.match(n))
+    except FileNotFoundError:
+        return []
     except OSError:
         return None
-    return (info.st_ino, info.st_size)
+    out = []
+    for name in names:
+        path = os.path.join(LOG_DIR, name)
+        try:
+            info = os.stat(path)
+        except OSError:
+            continue
+        out.append((path, info.st_ino, info.st_size))
+    return out
 
 
-def log_since(mark, path=None, most=1048576):
-    """What Suricata's log gained since the mark: the same file from where it stood, or - another file there now,
-    the day's log begun, or one emptied - the new one from its start. None where it cannot be read."""
-    path = path or SURICATA_LOG
-    try:
-        info = os.stat(path)
-        with open(path, 'rb') as handle:
-            start = 0
-            if mark is not None and mark[0] == info.st_ino and info.st_size >= mark[1]:
-                start = mark[1]
-            handle.seek(max(start, info.st_size - most))
-            return handle.read().decode('utf-8', 'replace')
-    except OSError:
+def log_mark():
+    """Where Suricata's log ends now: {'path', 'inode', 'size'} of its newest file - a path of None where there is
+    none yet, so that every file is after it - or None where the log cannot be read."""
+    files = log_files()
+    if files is None:
         return None
+    if not files:
+        return {'path': None, 'inode': 0, 'size': 0}
+    path, inode, size = files[-1]
+    return {'path': path, 'inode': inode, 'size': size}
 
 
-def log_tail(path=None, size=65536):
-    """The end of Suricata's log, or None."""
-    path = path or SURICATA_LOG
-    try:
-        with open(path, 'rb') as handle:
-            handle.seek(0, os.SEEK_END)
-            handle.seek(max(0, handle.tell() - size))
-            return handle.read().decode('utf-8', 'replace')
-    except OSError:
+def log_after(mark, most=None):
+    """What Suricata's log holds after the mark, in order, at most `most` bytes - the first after it: the rest of
+    the mark's file, found by its inode where log_archive has renamed it since, then each newer file whole. None
+    where the log cannot be read."""
+    files = log_files()
+    if files is None or not isinstance(mark, dict):
         return None
+    most = LOG_MOST if most is None else most
+    first, offset = 0, 0
+    if mark.get('path'):
+        name = os.path.basename(str(mark['path']))
+        day = name[:len('suricata_') + 8]
+        stood = mark.get('size') or 0
+        for i, (path, inode, size) in enumerate(files):
+            if inode == mark.get('inode') and os.path.basename(path).startswith(day):
+                first, offset = i, (stood if size >= stood else 0)
+                break
+        else:
+            # gone since (an expired day removed): every file whose name comes after it
+            first = sum(1 for path, _, _ in files if os.path.basename(path) <= name)
+    chunks = []
+    for i in range(first, len(files)):
+        try:
+            with open(files[i][0], 'rb') as handle:
+                handle.seek(offset if i == first else 0)
+                chunks.append(handle.read(most))
+        except OSError:
+            continue
+        most -= len(chunks[-1])
+        if most <= 0:
+            break
+    return b''.join(chunks).decode('utf-8', 'replace')
+
+
+def log_tail(most=None):
+    """The end of Suricata's log, its newest files' last `most` bytes in order, from a whole line on; None where
+    it cannot be read."""
+    files = log_files()
+    if files is None:
+        return None
+    most = LOG_TAIL if most is None else most
+    chunks, cut = [], False
+    for path, _, _ in reversed(files):
+        try:
+            with open(path, 'rb') as handle:
+                handle.seek(0, os.SEEK_END)
+                size = handle.tell()
+                handle.seek(max(0, size - most))
+                chunks.insert(0, handle.read(most))
+        except OSError:
+            continue
+        cut = size > most
+        most -= len(chunks[0])
+        if most <= 0:
+            break
+    data = b''.join(chunks)
+    if cut and b'\n' in data:
+        data = data.split(b'\n', 1)[1]
+    return data.decode('utf-8', 'replace')
+
+
+def said(line):
+    """(level, what Suricata said) of a line of its own logging - after its level ("<Notice> -- ") - or None for any
+    other line (an alert sent to syslog among them)."""
+    m = LEVEL.search(line)
+    return (m.group(1), m.group(2).strip()) if m else None
 
 
 def message_of(line):
     """A line of Suricata's log as it says it: what follows its level ("<Error> -- "), without the stamp."""
-    m = re.search(r'<(?:Error|Warning|Notice|Info|Config|Perf)>\s*(?:--\s*)?(.*)$', line)
-    return (m.group(1) if m else line).strip()[:300]
+    found = said(line)
+    return (found[1] if found else line.strip())[:300]
+
+
+def events(text):
+    """The lines of Suricata's log that tell how it loaded its rules, in order, as [(kind, what it said)]: 'start'
+    (This is Suricata version ...), 'started' (Threads created -> ... Engine started.), 'reload' and 'reloaded'
+    (rule reload starting, complete), 'failed' (a reload that kept the rules it had), 'refused' (a rule of this
+    plugin's file refused), 'error' (any other error)."""
+    out = []
+    for line in (text or '').splitlines():
+        found = said(line)
+        if found is None:
+            continue
+        level, what = found
+        if what.startswith(STARTING):
+            out.append(('start', what))
+        elif what.endswith(STARTED):
+            out.append(('started', what))
+        elif what == RELOAD:
+            out.append(('reload', what))
+        elif what == RELOADED:
+            out.append(('reloaded', what))
+        elif level == 'Error' and what.startswith(RELOAD_FAILED):
+            out.append(('failed', what))
+        elif level == 'Error' and what.startswith(REFUSED) and FILENAME in what:
+            out.append(('refused', what))
+        elif level == 'Error':
+            out.append(('error', what))
+    return out
+
+
+def last_error(text):
+    """The last error Suricata's log has since its last start ("This is Suricata version"), as it said it, or None."""
+    found = events(text)
+    for i in range(len(found) - 1, -1, -1):
+        if found[i][0] == 'start':
+            found = found[i:]
+            break
+    errors = [w for k, w in found if k in ('error', 'failed', 'refused')]
+    return errors[-1][:300] if errors else None
 
 
 # --- the plugin's state ----------------------------------------------------------------------------------------

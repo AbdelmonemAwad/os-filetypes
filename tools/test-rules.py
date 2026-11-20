@@ -14,7 +14,9 @@ no file; the file written beside itself and renamed, 0644, never under a name en
 where the file changed, where the installed copy does not match it, and where the last reload did not end with
 the rules in Suricata, and never where the Intrusion Detection is off; Suricata's log read from the mark for its
 "rule reload complete", for a rule of this file it refused, and for a reload that failed, a second at a time, at
-most the wait; Suricata not running, not waited for; the removal taking the file out and reloading where it or
+most the wait - the log as OPNsense keeps it, its day files, on a quiet day with latest.log still on yesterday's,
+through a file rotated within its day, none at all, and with local logging off, where configd's OK is taken for
+the reload's end; Suricata not running, not waited for; the removal taking the file out and reloading where it or
 its copy was there; a configuration that cannot be read, and a broken types.json, answered without a change.
 
     python3 tools/test-rules.py"""
@@ -348,20 +350,66 @@ box.write('INSTALLED_LIST', '%YAML 1.1\n---\nrule-files:\n - ' + common.FILENAME
 status, got = applied(['--remove'])
 check('--remove, only installed_rules.yaml naming it: reloaded', got['reload']['why'], 'removed')
 
-# --- the reload's wait, alone -----------------------------------------------------------------------------------
-box.write('SURICATA_LOG', '')
+# --- Suricata's log as OPNsense keeps it: day files, latest.log a link moved hourly -----------------------------
+RELOAD = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+box.clear_log()
+box.log('<Notice> -- rule reload starting', '<Notice> -- rule reload complete')
 mark = common.log_mark()
-box.log('<Notice> -- rule reload complete')
-check('loaded(): what was there before the mark is not read', make_rules.loaded(common.log_mark(), 0)['state'], 'loading')
+check('log_mark(): the newest day file, where it ends', (os.path.basename(mark['path']), mark['size'] > 0),
+      ('suricata_20261120.log', True))
+check('loaded(): what was there before the mark is not read', make_rules.loaded(mark, 0)['state'], 'pending')
+box.log(*RELOAD)
 check('loaded(): what came after it is', make_rules.loaded(mark, 0)['state'], 'complete')
-os.remove(common.SURICATA_LOG)
-box.log('<Notice> -- rule reload complete')
-check('loaded(): the log begun anew (another file) read from its start', make_rules.loaded(mark, 0)['state'], 'complete')
-os.remove(common.SURICATA_LOG)
-check('loaded(): no log - not known', make_rules.loaded(None, 0)['state'], 'unknown')
-check('settled(): only OK and complete', [make_rules.settled(r) for r in (
+box.clear_log()
+box.log('<Notice> -- rule reload complete', day='20261118')
+box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode', day='20261119')
+check('the files oldest first, by name as log_archive and log_matcher.py sort them',
+      [os.path.basename(f[0]) for f in common.log_files()], ['suricata_20261118.log', 'suricata_20261119.log'])
+box.link_latest('20261119')     # log_archive's link of the last hh:01, on yesterday's file
+mark = common.log_mark()
+box.write('CONFIG', config(types={'pdf': ('log', '1', '1')}))
+status, got = applied()         # a quiet day's first lines, the reload's: today's new file, which latest.log does not name
+check('Apply on a quiet day, latest.log still on yesterday\'s file, the reload in today\'s new one: seen complete',
+      (os.path.basename(os.path.realpath(os.path.join(common.LOG_DIR, 'latest.log'))), sorted(os.listdir(common.LOG_DIR)),
+       got['reload']['loaded']['state']),
+      ('suricata_20261119.log', ['latest.log', 'suricata_20261118.log', 'suricata_20261119.log', 'suricata_20261120.log'],
+       'complete'))
+check('loaded(): a mark of yesterday\'s file, the lines in today\'s new one, read whole',
+      make_rules.loaded(mark, 0)['state'], 'complete')
+box.clear_log()
+box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode')
+mark = common.log_mark()
+box.log('<Notice> -- rule reload starting')
+day = box.day_file()
+os.rename(day, day.replace('.log', '.0001.log'))        # log_archive's rotation within a day, past its size
+box.log('<Notice> -- rule reload complete')             # syslog-ng's new file of the same day
+check('loaded(): a day file rotated after the mark - its rest read by its inode under its new name, then the new file',
+      ([os.path.basename(f[0]) for f in common.log_files()], make_rules.loaded(mark, 0)['state']),
+      (['suricata_20261120.0001.log', 'suricata_20261120.log'], 'complete'))
+box.clear_log()
+check('loaded(): a log that cannot be read - not known', make_rules.loaded(None, 0)['state'], 'unknown')
+check('loaded(): no day file at all at the end of the wait (syslog-ng writes none) - not known',
+      make_rules.loaded(common.log_mark(), 0)['state'], 'unknown')
+
+# local logging off (System: Settings: Logging): no file is written, the reload is not followed
+box.write('CONFIG', config(types={'pdf': ('block', '1', '1')}, loglocal='0'))
+check('log_kept(): local logging off', common.log_kept(common.read_config()), False)
+check('log_kept(): on, and no Syslog section at all (its default, on)',
+      (common.log_kept(ET.fromstring(config())), common.log_kept(ET.fromstring(config(loglocal=None)))), (True, True))
+box.reload_log = None
+slept.clear()
+status, got = applied()
+check('Apply, local logging off: reloaded, not followed - not known, nothing waited for',
+      (got['reload']['why'], got['reload']['answer'], got['reload']['loaded']['state'], slept),
+      ('changed', 'OK', 'unknown', []))
+status, got = applied()
+check('Apply again, nothing changed, local logging off: configd\'s OK taken for the end - nothing asked again',
+      (got['reload'], box.asked()), ({'asked': False, 'why': 'unchanged'}, []))
+box.reload_log = RELOAD
+check('settled(): OK and complete; OK where the log is not kept; nothing else', [make_rules.settled(r) for r in (
     None, {'asked': False}, {'asked': True, 'answer': 'OK', 'loaded': {'state': 'complete'}},
+    {'asked': True, 'answer': 'OK', 'loaded': {'state': 'unknown'}},
     {'asked': True, 'answer': 'OK', 'loaded': {'state': 'loading'}}, {'asked': True, 'answer': 'Error (1)'})],
-      [True, True, True, False, False])
+      [True, True, True, True, False, False])
 
 sys.exit(done())

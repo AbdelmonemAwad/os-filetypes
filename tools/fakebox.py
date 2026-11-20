@@ -7,6 +7,11 @@ Suricata's rule directories, its log and eve.json, the plugin's state. What only
 Box.run, which takes common.run's place: configctl's actions (ids reload, ids status, ids query rules, ids query
 alerts, xgs status), sysctl and ifconfig, each call written down. A reload can make the stand-in Suricata write to
 its log, as Suricata does after the signal.
+
+Suricata's log is written as OPNsense keeps it (core 26.7.9): syslog-ng's file of the day,
+log/suricata/suricata_YYYYMMDD.log, each line in its syslog-protocol form with Suricata's own level, as the lab
+read it on the second XGS 3300 (2026-11-19): `... suricata 81720 - [meta sequenceId="5"] [102607] <Notice> -- rule
+reload starting`. latest.log, the link log_archive moves once an hour, is made only where a test asks for it.
 """
 
 import json
@@ -37,8 +42,9 @@ def done():
     return 1 if failures else 0
 
 
-def config(enabled=True, types=None, ids=None, interfaces=None, extra=''):
-    """config.xml as OPNsense writes it, with the plugin's settings, the Intrusion Detection's and the interfaces."""
+def config(enabled=True, types=None, ids=None, interfaces=None, extra='', loglocal='1'):
+    """config.xml as OPNsense writes it, with the plugin's settings, the Intrusion Detection's, the interfaces, and
+    System: Settings: Logging's local logging (None: no Syslog section at all)."""
     ids = dict({'enabled': '1', 'mode': 'netmap', 'interfaces': 'lan'}, **(ids or {}))
     interfaces = interfaces or {'lan': ('LAN', 'igc1'), 'wan': ('WAN', 'igc0')}
     rows = ''
@@ -49,10 +55,12 @@ def config(enabled=True, types=None, ids=None, interfaces=None, extra=''):
     ifs = ''.join('<%s><descr>%s</descr><if>%s</if><enable>1</enable></%s>' % (k, escape(d), dev, k)
                   for k, (d, dev) in interfaces.items())
     general = ''.join('<%s>%s</%s>' % (k, v, k) for k, v in ids.items())
+    syslog = ('<Syslog version="1.0.2"><general><enabled>1</enabled><loglocal>%s</loglocal><maxpreserve>31'
+              '</maxpreserve></general></Syslog>' % loglocal) if loglocal is not None else ''
     return ('<?xml version="1.0"?>\n<opnsense><interfaces>%s</interfaces><OPNsense>'
             '<FileTypes version="1.0.0"><general><enabled>%s</enabled></general><types>%s</types></FileTypes>'
-            '<IDS version="1.1.2"><general>%s</general></IDS>%s</OPNsense></opnsense>\n'
-            % (ifs, '1' if enabled else '0', rows, general, extra))
+            '<IDS version="1.1.2"><general>%s</general></IDS>%s%s</OPNsense></opnsense>\n'
+            % (ifs, '1' if enabled else '0', rows, general, syslog, extra))
 
 
 class Box:
@@ -68,17 +76,16 @@ class Box:
             'RULES': os.path.join(t, 'suricata', 'rules', common.FILENAME),
             'INSTALLED': os.path.join(t, 'suricata', 'opnsense.rules', common.FILENAME),
             'INSTALLED_LIST': os.path.join(t, 'suricata', 'installed_rules.yaml'),
-            'SURICATA_LOG': os.path.join(t, 'log', 'latest.log'),
-            'EVE': os.path.join(t, 'log', 'eve.json'),
+            'LOG_DIR': os.path.join(t, 'log', 'suricata'),
+            'EVE': os.path.join(t, 'log', 'suricata', 'eve.json'),
             'STATE': os.path.join(t, 'db', 'os-filetypes'),
             'XGS_STATUS': os.path.join(t, 'xgs', 'status.py'),
         }
         for key, path in self.paths.items():
             setattr(common, key, path)
-        for key in ('RULES_DIR',):
+        for key in ('RULES_DIR', 'LOG_DIR'):
             os.makedirs(self.paths[key], exist_ok=True)
         os.makedirs(os.path.dirname(self.paths['INSTALLED']), exist_ok=True)
-        os.makedirs(os.path.dirname(self.paths['SURICATA_LOG']), exist_ok=True)
         os.makedirs(os.path.dirname(self.paths['CONFIG']), exist_ok=True)
         self.calls = []
         self.answers = {('ids', 'status'): 'suricata is running as pid 4242.', ('ids', 'reload'): 'OK'}
@@ -86,6 +93,8 @@ class Box:
         self.install_on_reload = True
         self.sysctl = {'dev.netmap.buf_size': '2048'}
         self.mtu = {}
+        self.day = '20261120'           # the day syslog-ng writes to: suricata_<day>.log
+        self.sequence = 0
         common.run = self.run
 
     # --- the files -------------------------------------------------------------------------------------------
@@ -112,10 +121,34 @@ class Box:
         except OSError:
             pass
 
-    def log(self, *lines):
-        with open(self.paths['SURICATA_LOG'], 'a', encoding='utf-8') as handle:
+    def day_file(self, day=None):
+        return os.path.join(self.paths['LOG_DIR'], 'suricata_%s.log' % (day or self.day))
+
+    def log(self, *lines, day=None):
+        """Suricata's lines (its level and what it says: '<Notice> -- rule reload starting') as syslog-ng writes them
+        to the file of the day."""
+        day = day or self.day
+        with open(self.day_file(day), 'a', encoding='utf-8', newline='\n') as handle:
             for line in lines:
-                handle.write('2026-11-20T10:00:00 fw suricata[4242]: [100] %s\n' % line)
+                self.sequence += 1
+                handle.write('<173>1 %s-%s-%sT10:00:00+00:00 fw suricata 4242 - [meta sequenceId="%d"] [102607] %s\n'
+                             % (day[:4], day[4:6], day[6:], self.sequence, line))
+
+    def link_latest(self, day):
+        """latest.log, as log_archive leaves it once an hour: a link to the file of that day."""
+        link = os.path.join(self.paths['LOG_DIR'], 'latest.log')
+        if os.path.lexists(link):
+            os.remove(link)
+        try:
+            os.symlink(self.day_file(day), link)
+        except OSError:
+            with open(link, 'w', encoding='utf-8') as handle:
+                handle.write(self.read(self.day_file(day)) or '')
+
+    def clear_log(self):
+        for name in os.listdir(self.paths['LOG_DIR']):
+            if name.startswith('suricata_') or name == 'latest.log':
+                os.remove(os.path.join(self.paths['LOG_DIR'], name))
 
     # --- what only a firewall has ----------------------------------------------------------------------------
 

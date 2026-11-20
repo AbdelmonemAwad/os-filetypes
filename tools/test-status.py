@@ -123,6 +123,20 @@ box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mo
 code, got = run()
 check('on but not running: said, with the last error of its log',
       (got['ids']['running'], got['ids']['last_error']), (False, 'opening devname netmap:igc1/R failed: Invalid argument'))
+# the day the Intrusion Detection is turned on and Suricata fails: today's file, which latest.log does not name yet
+box.clear_log()
+box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode',
+        '<Error> -- an error of an older day', day='20261119')
+box.link_latest('20261119')
+box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode',
+        '<Error> -- opening devname netmap:oxp0/R failed: Invalid argument')
+code, got = run()
+check('the last error from today\'s file while latest.log still names yesterday\'s',
+      got['ids']['last_error'], 'opening devname netmap:oxp0/R failed: Invalid argument')
+box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode')
+code, got = run()
+check('the last error since its last start only: none since it started again', got['ids']['last_error'], None)
+box.clear_log()
 box.answers[('ids', 'status')] = 'something else'
 code, got = run()
 check('a status that says neither: not known', (got['ids']['running'], got['ids']['last_error']), (None, None))

@@ -6,7 +6,8 @@
     status.py
 
 - **the Intrusion Detection**: on or off, IDS or IPS mode, the interfaces it is given (config.xml); whether
-  Suricata runs (`configctl ids status`), and where it should and does not, the last error of its log.
+  Suricata runs (`configctl ids status`), and where it should and does not, the last error of its log since it
+  last started - its day files as OPNsense keeps them (common.log_files()).
 - **the appliance** (settled point 5), where os-xgs-npu is installed: its own answer, `configctl xgs status`'s
   intrusion_detection - whether Suricata sees each connection's start only ("uninspected": the coprocessor takes a
   connection after its first packets, in IDS mode, or in IPS mode without Inspect, then hardware), and the ports
@@ -98,12 +99,9 @@ def xgs_status():
 
 
 def last_error():
-    """The last error Suricata's log has, as it said it, or None."""
-    tail = common.log_tail()
-    if not tail:
-        return None
-    errors = [line for line in tail.splitlines() if '<Error>' in line or ' Error: ' in line]
-    return common.message_of(errors[-1]) if errors else None
+    """The last error Suricata's log has since its last start, as it said it, or None: the end of its newest day
+    files (common.log_tail()), never latest.log, which can name an older day's file for up to an hour."""
+    return common.last_error(common.log_tail())
 
 
 def file_rules(catalogue):
