@@ -139,7 +139,7 @@ answers[STATUS] = undefined;
 ready.forEach(function (fn) { fn(); });
 out.unreadable = { cards: cards(), quiet: quiet() };
 const tg = grids['grid-types'], mg = grids['grid-matches'];
-out.grids = { types: [tg.search, tg.get, tg.set, tg.add, tg.del, Object.keys(tg.options.formatters).sort()],
+out.grids = { types: [tg.search, tg.get, tg.set, tg.add, tg.del, tg.datakey, Object.keys(tg.options.formatters).sort()],
               matches: [mg.search, mg.get, Object.keys(mg.options.formatters).sort()] };
 const copy = function (o) { return JSON.parse(JSON.stringify(o)); };
 const base = { status: 'ok', enabled: true, project: false, first: 1717000, last: 1717999, block_possible: true,
@@ -183,7 +183,8 @@ const pdf = { id: 'pdf', name: 'PDF documents', action: 'log', magic: '0', exten
 out.types = { type: tf.type({}, programs), action: tf.action({}, programs), magic_none: tf.magic({}, scripts),
     magic_on: tf.magic({}, programs), magic_off: tf.magic({}, pdf), ext_on: tf.extension({}, programs),
     ext_off: tf.extension({}, scripts), force_as_set: tf.force({}, programs), force_allow: tf.force({}, scripts),
-    force_unapplied: tf.force({}, Object.assign({}, scripts, { action: 'log', extension: '1' })) };
+    force_unapplied: tf.force({}, Object.assign({}, scripts, { action: 'log', extension: '1' })),
+    editor: tf.editor({}, programs), editor_odd: tf.editor({}, Object.assign({}, programs, { id: 'x" onclick="y' })) };
 show(function (s) { s.block_possible = false; });
 out.types.action_logged_only = tf.action({}, programs);
 show(function (s) { s.effective.types.programs = { want: 'block', rules: 7, in_force: { block: 6, log: 1 }, changed: 1,
@@ -260,10 +261,11 @@ out = json.loads(done.stdout.strip().splitlines()[-1])
 
 check('a status that cannot be read: one card that says so, no quiet line', (out['unreadable']['cards'], out['unreadable']['quiet']),
       ([['bad', 'File Types', 'Status could not be read.', ' ']], {}))
-check('the grids: Types on the settings API with a dialog and no add or delete, Matches on the service API, read only',
+check('the grids: Types on the settings API, keyed by the type\'s id, with a dialog and no add or delete; Matches on the '
+      'service API, read only',
       out['grids'], {'types': ['/api/filetypes/settings/search_types', '/api/filetypes/settings/get_type/',
-                               '/api/filetypes/settings/set_type/', None, None,
-                               ['action', 'extension', 'force', 'magic', 'type']],
+                               '/api/filetypes/settings/set_type/', None, None, 'id',
+                               ['action', 'editor', 'extension', 'force', 'magic', 'type']],
                      'matches': ['/api/filetypes/service/search_matches', None,
                                  ['end', 'file', 'matched', 'outcome', 'time', 'types']]})
 check('on, IPS, running, as set: four cards',
@@ -367,8 +369,12 @@ check('what Apply says: the Intrusion Detection off; nothing changed; no rule; S
 
 # the markup and the script agree
 named = set(re.findall(r'data-formatter="(\w+)"', MARKUP))
-own = set(out['grids']['types'][5]) | set(out['grids']['matches'][2])
-check('every formatter a column names is a grid\'s or OPNsense\'s own', sorted(named - own), ['commands'])
+own = set(out['grids']['types'][6]) | set(out['grids']['matches'][2])
+check('every formatter a column names is a grid\'s own', sorted(named - own), [])
+check('the edit button: the type\'s id in its attribute, and none for an id that is not letters alone',
+      (out['types']['editor'], out['types']['editor_odd']),
+      ('<button type="button" class="btn btn-xs btn-default command-edit bootgrid-tooltip" data-row-id="programs" '
+       'title="Edit"><span class="fa fa-pencil fa-fw"></span></button>', ''))
 ids = (set(re.findall(r'\bid="([\w-]+)"', MARKUP)) | set(re.findall(r"'apply_btn_id': '([\w-]+)'", MARKUP)) |
        {'frm_general_progress'} | {re.search(r"'id': '(\w+)'", line).group(1) for line in MARKUP.splitlines()
                                    if 'base_dialog' in line})

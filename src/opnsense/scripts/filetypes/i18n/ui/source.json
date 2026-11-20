@@ -23,6 +23,7 @@
  "Commands",
  "Destination",
  "Each type set to Log or Block is written as Suricata rules - one for each text libmagic names it by, one for each extension - into the Intrusion Detection's rules, as the file os-filetypes.rules: Services: Intrusion Detection lists them under Rules, and its policies and its changes to a rule act on them as on any other. In force says what its installed rules do. A change here is written at Apply.",
+ "Edit",
  "Edit file type",
  "Enable",
  "File",

@@ -142,7 +142,7 @@ node 24 (pyflakes under Python 3.11):
   stand-ins of OPNsense's MVC: every type in types.json's order with its row or the defaults; a type's
   dialog, its name the type's whatever is posted; a type types.json has not refused; Apply by POST only;
   the Matches grid; an answer that is no object said;
-- **the page's script** - `tools/test-page.py`, 33 checks under node with a stand-in jQuery: the cards and
+- **the page's script** - `tools/test-page.py`, 34 checks under node with a stand-in jQuery: the cards and
   each quiet line in every state above; the Types grid's formatters, In force in each case; Block not
   offered in the dialog where it would not block; the Matches grid, what the network sent never put into an
   attribute; Apply from each tab and the line it leaves;
@@ -152,8 +152,8 @@ node 24 (pyflakes under Python 3.11):
   XGS 65 or under Services: Intrusion Detection, nothing copied with a syntax error, nothing done by the
   package's removal in an upgrade;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 109 strings the GUI shows is in `source.json`;
-  31 have their Arabic in opnsense-arabic already, the other 78 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 110 strings the GUI shows is in `source.json`;
+  32 have their Arabic in opnsense-arabic already, the other 78 wait for it there;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), the map of
   the types' texts current (`tools/gen-data-strings.py --check`), `php -l`, `py_compile` and pyflakes,
   `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the page kit (kit).

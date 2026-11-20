@@ -284,14 +284,24 @@
         }
 
         /* The Types grid: every type, its action, how it is matched, and what the Intrusion Detection has of it.
-           The rows are built by the API controller, which escapes what it returns. */
+           The rows are built by the API controller, which escapes what it returns. A row is a type of types.json,
+           keyed by its id, edited and never added or deleted - as the Intrusion Detection's own rulesets grid. */
         $('#grid-types').UIBootgrid({
             search: '/api/filetypes/settings/search_types',
             get: '/api/filetypes/settings/get_type/',
             set: '/api/filetypes/settings/set_type/',
+            datakey: 'id',
             options: {
                 selection: false,
                 formatters: {
+                    /* the edit button; an id is put into the attribute only when it is one of letters alone */
+                    editor: function (column, row) {
+                        if (!/^[a-z]+$/.test(row.id)) {
+                            return '';
+                        }
+                        return '<button type="button" class="btn btn-xs btn-default command-edit bootgrid-tooltip" data-row-id="' +
+                            row.id + '" title="' + "{{ lang._('Edit') }}" + '"><span class="fa fa-pencil fa-fw"></span></button>';
+                    },
                     type: function (column, row) {
                         const t = type_text[row.id] || {};
                         const what = $.map(row.extensions || [], function (e) { return '.' + e; }).join(' ') +
@@ -459,7 +469,7 @@
                     <th data-column-id="magic" data-type="string" data-formatter="magic" data-sortable="false" data-width="8em">{{ lang._('By content') }}</th>
                     <th data-column-id="extension" data-type="string" data-formatter="extension" data-sortable="false" data-width="8em">{{ lang._('By extension') }}</th>
                     <th data-column-id="force" data-type="string" data-formatter="force" data-sortable="false" data-width="14em">{{ lang._('In force') }}</th>
-                    <th data-column-id="commands" data-width="5em" data-formatter="commands" data-sortable="false">{{ lang._('Commands') }}</th>
+                    <th data-column-id="commands" data-width="5em" data-formatter="editor" data-sortable="false">{{ lang._('Commands') }}</th>
                 </tr>
             </thead>
             <tbody></tbody>
