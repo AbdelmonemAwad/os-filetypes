@@ -204,8 +204,10 @@ out.types = { type: tf.type({}, programs), action: tf.action({}, programs), magi
     ext_off: tf.extension({}, scripts), force_as_set: tf.force({}, programs), force_allow: tf.force({}, scripts),
     force_unapplied: tf.force({}, Object.assign({}, scripts, { action: 'log', extension: '1' })),
     editor: tf.editor({}, programs), editor_odd: tf.editor({}, Object.assign({}, programs, { id: 'x" onclick="y' })) };
-show(function (s) { s.block_possible = false; });
+show(function (s) { s.block_possible = false; s.block_why = 'ids'; });
 out.types.action_logged_only = tf.action({}, programs);
+show(function (s) { s.block_possible = false; s.block_why = 'uninspected'; });
+out.types.action_first_packets = tf.action({}, programs);
 show(function (s) { s.effective.types.programs = { want: 'block', rules: 7, in_force: { block: 6, log: 1 }, changed: 1,
     policies: ['drops to alerts'], missing: 0 }; });
 out.types.force_changed = tf.force({}, programs);
@@ -399,9 +401,12 @@ dialog = open(os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'controllers',
 check('how far a rule reaches, said: js takes the scripts of every page over HTTP, com an address ending in .com, '
       'Block an upload too', ('scripts of every page served over HTTP' in notes['scripts'],
                               'address ends in .com' in notes['programs'], 'an upload too' in dialog), (True, True, True))
-check('Block, and Block where it cannot block', (t['action'], t['action_logged_only']),
+check('Block; Block in IDS mode, logged only; Block in IPS mode while uninspected, blocked in the first packets only',
+      (t['action'], t['action_logged_only'], t['action_first_packets']),
       ('<span class="text-danger">Block</span>', '<span class="text-danger">Block</span> <span class="text-muted">logged '
-                                                  'only, as things stand</span>'))
+                                                  'only, in IDS mode</span>',
+       '<span class="text-danger">Block</span> <span class="text-muted">blocked only when seen in a connection&#039;s '
+       'first packets</span>'))
 check('By content: none for a type without content, on, off; By extension: on, off',
       [t['magic_none'], t['magic_on'], t['magic_off'], t['ext_on'], t['ext_off']],
       ['<span class="text-muted">-</span>', '<i class="fa fa-fw fa-check"></i>', '<span class="text-muted">off</span>',

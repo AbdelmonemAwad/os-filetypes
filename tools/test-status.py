@@ -236,12 +236,12 @@ check('netmap\'s buffer in use at 9216: nothing over', got['mtu_over'], [])
 del box.sysctl['dev.netmap.buf_curr_size']
 write_rules({'programs': ('block', '1', '1')}, ids={'mode': 'pcap'})
 code, got = run()
-check('IDS mode: Block not offered, no MTU check', (got['ids']['mode'], got['block_possible'], got['mtu_over']),
-      ('ids', False, []))
+check('IDS mode: Block not offered, for IDS mode, no MTU check',
+      (got['ids']['mode'], got['block_possible'], got['block_why'], got['mtu_over']), ('ids', False, 'ids', []))
 write_rules({'programs': ('block', '1', '1')}, ids={'mode': 'divert'})
 code, got = run()
-check('IPS through divert: Block offered, no netmap check', (got['ids']['mode'], got['block_possible'], got['mtu_over']),
-      ('ips', True, []))
+check('IPS through divert: Block offered, no netmap check',
+      (got['ids']['mode'], got['block_possible'], got['block_why'], got['mtu_over']), ('ips', True, None, []))
 write_rules({'programs': ('block', '1', '1')}, ids={'enabled': '0'})
 code, got = run()
 check('the Intrusion Detection off: not running, nothing asked of it but the alerts, nothing installed read',
@@ -269,6 +269,8 @@ check("os-xgs-npu says uninspected: Block not offered; its MTU list taken for it
       (got['xgs']['uninspected'], got['block_possible'], got['mtu_over']),
       (True, False, [{'interface': 'F1 to PC', 'device': 'oxp0', 'mtu': 9000, 'carries': 2030, 'adapter': 'emulated',
                       'buffer': 2048, 'starts': False, 'frames': 2048}]))
+check("IPS mode with os-xgs-npu saying uninspected: Block not offered, for that reason - Suricata inline for each "
+      "connection's first packets - not IDS mode's", (got['ids']['mode'], got['block_why']), ('ips', 'uninspected'))
 box.answers[('xgs', 'status')] = {'intrusion_detection': {
     'on': True, 'mode': 'ips', 'capture': 'netmap', 'offloading': True, 'inspect_then_hardware': True,
     'uninspected': False,

@@ -287,6 +287,10 @@ def main():
             out['mtu_over'] = own_mtu_over(ids)
         uninspected = bool(out['xgs'] and out['xgs']['read'] and out['xgs']['uninspected'])
         out['block_possible'] = ids['mode'] == 'ips' and not uninspected
+        # why not: IDS mode only listens, a drop rule alerts; in IPS mode while uninspected Suricata is inline for
+        # each connection's first packets, and a drop rule drops what it sees there (phase 0: the 136 saw 22 of 22,
+        # the 3300 20 of 22, in IDS mode)
+        out['block_why'] = None if out['block_possible'] else ('ids' if ids['mode'] != 'ips' else 'uninspected')
         written = file_rules(catalogue)
         out['rules'] = {key: written[key] for key in ('file', 'count', 'types', 'kinds')}
         taken = common.taken_sids(catalogue)

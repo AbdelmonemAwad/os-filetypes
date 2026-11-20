@@ -360,8 +360,12 @@
                     action: function (column, row) {
                         const cls = {'block': 'text-danger', 'log': 'text-warning'}[row.action] || 'text-muted';
                         let out = '<span class="' + cls + '">' + (actions[row.action] || row.action) + '</span>';
+                        /* Block where it cannot block whole: IDS mode only listens; in IPS mode while the coprocessor
+                           takes each connection after its first packets, Suricata drops what it sees in them */
                         if (row.action === 'block' && status && !status.block_possible) {
-                            out += ' <span class="text-muted">' + "{{ lang._('logged only, as things stand') }}" + '</span>';
+                            out += ' <span class="text-muted">' + (status.block_why === 'uninspected' ?
+                                "{{ lang._('blocked only when seen in a connection\'s first packets') }}" :
+                                "{{ lang._('logged only, in IDS mode') }}") + '</span>';
                         }
                         return out;
                     },
