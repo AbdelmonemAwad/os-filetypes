@@ -248,7 +248,7 @@ def configctl_json(args, timeout):
     return data, None
 
 
-def suricata_running(timeout=30):
+def suricata_running(timeout=10):
     """True or False as `configctl ids status` says it ("suricata is running as pid N." or "suricata is not
     running."), None where it says neither."""
     out, _ = configctl(['ids', 'status'], timeout)

@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common                                                            # noqa: E402
 
 LIMIT = 500             # alerts read at the most, the newest first
-QUERY_TIMEOUT = 60      # seconds the alerts query may take: it reads eve.json from its end
+QUERY_TIMEOUT = 40      # seconds the alerts query may take: it reads eve.json from its end
 CACHE = 'matches.json'
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 

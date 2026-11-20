@@ -80,7 +80,7 @@ eve('{"event_type": "alert"}\n')
 box.answers[('ids', 'query', 'alerts')] = answer([
     alert(1717011, 'blocked', flow=7, at=NOW - 5),                          # exe by extension
     alert(1717001, 'blocked', flow=7, at=NOW - 5),                          # exe by content
-    alert(1717001, 'blocked', flow=7, at=NOW - 5, event='drop', url=None),  # the drop record of the same
+    alert(1717001, 'blocked', flow=7, tx=None, at=NOW - 5, event='drop', url=None),  # its drop record, no tx
     alert(1717413, 'allowed', flow=8, at=NOW - 60, url='/report.xlsm'),     # xlsm by its extension (macros)
     alert(1717302, 'allowed', flow=8, at=NOW - 60, url='/report.xlsm'),     # and by Excel's content (office)
     alert(2013504, 'allowed', flow=9, at=NOW - 61),                         # another file's rule

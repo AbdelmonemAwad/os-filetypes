@@ -33,8 +33,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common                                                            # noqa: E402
 import matches                                                           # noqa: E402
 
-XGS_TIMEOUT = 30        # seconds os-xgs-npu's status may take: it reads the drivers' counters
-RULES_TIMEOUT = 60      # seconds the rule cache's query may take: it builds the cache again where it is stale
+# The page asks this through configd, which it waits 120 s for: these questions, Suricata's state (10 s) and
+# matches.py's 40 s stay inside that together.
+XGS_TIMEOUT = 20        # seconds os-xgs-npu's status may take: it reads the drivers' counters
+RULES_TIMEOUT = 40      # seconds the rule cache's query may take: it builds the cache again where it is stale
 NETMAP_BUFFER = 2048    # netmap's buffer when the system does not say: FreeBSD's default
 SHOWN = {'alert': 'log', 'drop': 'block', 'off': 'off'}
 

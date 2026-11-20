@@ -49,7 +49,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common                                                            # noqa: E402
 
-RELOAD_TIMEOUT = 75     # seconds `configctl ids reload` may take: installRules.py goes through every rule installed
+# The page's Apply waits 120 s for configd: the reload, Suricata's state (10 s) and the wait stay inside it together.
+RELOAD_TIMEOUT = 70     # seconds `configctl ids reload` may take: installRules.py goes through every rule installed
 LOADED_WAIT = 30        # seconds Suricata's own reload is waited for after the signal, looked for a second at a time
 
 HEADER = (
@@ -192,8 +193,7 @@ def apply(argv):
     rules = build(conf, catalogue)
     content = text_of(rules, catalogue)
     answer = {'status': 'ok', 'enabled': conf['enabled'], 'rules': len(rules), 'file': content is not None,
-              'types': {kind: conf['types'][kind]['action'] for kind in conf['types']
-                        if conf['enabled'] and conf['types'][kind]['action'] != 'allow'},
+              'types': {r['type']: conf['types'][r['type']]['action'] for r in rules},
               'ids': {'enabled': ids['enabled'], 'mode': ids['mode']}}
     if '--print' in argv:
         answer['text'] = content or ''

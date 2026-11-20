@@ -307,6 +307,11 @@ status, got = applied(['--print'])
 check('--print: the rules the settings make, written nowhere', (got['rules'], 'filemagic:"Android package"' in got['text'],
       box.exists('RULES'), box.asked()), (2, True, False, []))
 
+box.write('CONFIG', config(types={'pdf': ('block', '0', '0'), 'scripts': ('log', '1', '0')}))
+status, got = applied(['--print'])
+check('a type set but with no match to write (both off; scripts by content alone): no rule, not named as written',
+      (got['rules'], got['types'], got['file']), (0, {}, False))
+
 box.write('CONFIG', '<opnsense><unfinished')
 status, got = applied()
 check('a config.xml that cannot be read: answered, nothing written, nothing asked',
