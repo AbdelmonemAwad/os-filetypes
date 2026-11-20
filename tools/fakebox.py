@@ -65,7 +65,8 @@ def config(enabled=True, types=None, ids=None, interfaces=None, extra='', logloc
 
 class Box:
     """A temporary root and the stand-ins. answers: {('ids', 'status'): text, ...}; reload_log: what the stand-in
-    Suricata writes to its log at a reload (None: nothing)."""
+    Suricata writes to its log at a reload (None: nothing); status_log: what it writes when `ids status` is asked -
+    after configctl's reload has returned, as a start begun after the install would."""
 
     def __init__(self):
         self.tmp = tempfile.mkdtemp(prefix='ft-test-')
@@ -90,6 +91,7 @@ class Box:
         self.calls = []
         self.answers = {('ids', 'status'): 'suricata is running as pid 4242.', ('ids', 'reload'): 'OK'}
         self.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+        self.status_log = None
         self.install_on_reload = True
         self.sysctl = {'dev.netmap.buf_size': '2048'}
         self.mtu = {}
@@ -161,6 +163,9 @@ class Box:
                     self.install()
                 if self.reload_log:
                     self.log(*self.reload_log)
+            if args == ('ids', 'status') and self.status_log:
+                self.log(*self.status_log)
+                self.status_log = None
             for key, answer in self.answers.items():
                 if args[:len(key)] == key:
                     if answer is None:

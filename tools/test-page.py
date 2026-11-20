@@ -123,7 +123,7 @@ function cards() {
 }
 const QUIET = ['ft-off', 'ft-ids-off', 'ft-ids-mode', 'ft-not-running', 'ft-error', 'ft-mtu', 'ft-uninspected',
     'ft-xgs-unread', 'ft-alone', 'ft-block', 'ft-changed', 'ft-missing', 'ft-collision', 'ft-refused', 'ft-loading',
-    'ft-failed', 'ft-matches-unread'];
+    'ft-starting', 'ft-unloaded', 'ft-failed', 'ft-not-kept', 'ft-matches-unread'];
 function quiet() {
     const out = {};
     QUIET.forEach(function (id) { if (elements[id] && elements[id].shown) { out[id] = elements[id].txt; } });
@@ -150,7 +150,10 @@ const base = { status: 'ok', enabled: true, project: false, first: 1717000, last
         programs: { want: 'block', rules: 7, in_force: { block: 7 }, changed: 0, policies: [], missing: 0 },
         pdf: { want: 'log', rules: 2, in_force: { log: 2 }, changed: 0, policies: [], missing: 0 } } },
     last_apply: { status: 'ok', rules: 9, reload: { asked: true, answer: 'OK', running: true,
-                                                    loaded: { state: 'complete', refused: [], seconds: 1 } } },
+                                                    loaded: { state: 'complete', refused: [], seconds: 1 } },
+                  last_reload: { asked: true, answer: 'OK', running: true, kept: true,
+                                 loaded: { state: 'complete', refused: [], seconds: 1 } } },
+    reload: { state: 'complete', loaded: true, kept: true, why: 'changed', at: 1795120937 },
     matches: { read: true, today: 2, blocked_today: 1, more: false } };
 function show(change) { const s = copy(base); change(s); answers[STATUS] = s; elements['refreshAct'].onclick();
     return { cards: cards(), quiet: quiet() }; }
@@ -168,9 +171,15 @@ out.changed = show(function (s) { s.effective.changed = 2; s.effective.types.pro
     in_force: { block: 6, log: 1 }, changed: 1, policies: ['drops to alerts'], missing: 0 }; });
 out.missing = show(function (s) { s.effective.missing = 9; });
 out.collision = show(function (s) { s.collisions = [{ sid: 1717001, source: 'other.rules' }]; });
-out.refused = show(function (s) { s.last_apply.reload.loaded.refused = ['error parsing signature x']; });
-out.loading = show(function (s) { s.last_apply.reload.loaded.state = 'loading'; });
-out.failed = show(function (s) { s.last_apply.reload.loaded.state = 'failed'; });
+out.refused = show(function (s) { s.last_apply.last_reload.loaded.refused = ['error parsing signature x'];
+    s.last_apply.reload = { asked: false, why: 'unchanged' }; });
+out.loading = show(function (s) { s.reload.state = 'loading'; s.reload.loaded = false; });
+out.starting = show(function (s) { s.reload.state = 'starting'; s.reload.loaded = false; });
+out.restarted = show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
+out.pending = show(function (s) { s.reload.state = 'pending'; s.reload.loaded = false; });
+out.failed = show(function (s) { s.reload.state = 'failed'; s.reload.loaded = false; });
+out.not_kept = show(function (s) { s.reload = { state: 'unknown', loaded: true, kept: false }; });
+out.loading_stopped = show(function (s) { s.reload.state = 'loading'; s.reload.loaded = false; s.ids.running = false; });
 out.matches_unread = show(function (s) { s.matches = { read: false, today: 0, blocked_today: 0, more: false }; });
 
 /* the Types grid's formatters */
@@ -198,6 +207,10 @@ show(function (s) { s.enabled = false; });
 out.types.force_off = tf.force({}, programs);
 show(function (s) { s.rules.types = { pdf: 'log' }; });
 out.types.force_block_unapplied = tf.force({}, programs);
+show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
+out.types.force_unloaded = tf.force({}, programs);
+show(function (s) { s.ids.running = false; });
+out.types.force_stopped = tf.force({}, programs);
 
 /* Block in the dialog */
 show(function (s) { s.block_possible = false; });
@@ -239,6 +252,10 @@ out.said = {
     stopped: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'Error (1)', running: false } }),
     loading: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'loading', seconds: 30, refused: [] } } }),
     refused: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'complete', seconds: 1, refused: ['x', 'y'] } } }),
+    starting: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'starting', seconds: 30, refused: [] } } }),
+    restarted: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, followed: true, loaded: { state: 'restarted', seconds: 2, refused: [] } } }),
+    pending: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, followed: true, loaded: { state: 'pending', seconds: 30, refused: [] } } }),
+    not_kept: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'unknown', seconds: 0, refused: [] } } }),
     failed: said({ status: 'failed', error: 'OSError: no space' })
 };
 console.log(JSON.stringify(out));
@@ -311,6 +328,20 @@ check('rules Suricata refused at the last Apply: said', out['refused']['quiet'].
       'Suricata refused 1 of these rules at the last Apply; its log says why: Services: Intrusion Detection: Log File.')
 check('the last Apply still loading, and failed: each said', ('ft-loading' in out['loading']['quiet'],
       'ft-failed' in out['failed']['quiet'], out['failed']['cards'][2][0]), (True, True, 'bad'))
+check('the last reload as it stands now: under way, starting, lost to a start or not taken, failed, its log not '
+      'kept - each its own line, and the rules card warn until loaded',
+      [sorted(k for k in out[s]['quiet'] if k in ('ft-loading', 'ft-starting', 'ft-unloaded', 'ft-failed', 'ft-not-kept'))
+       for s in ('loading', 'starting', 'restarted', 'pending', 'failed', 'not_kept', 'on')] +
+      [out[s]['cards'][2][0] for s in ('loading', 'starting', 'restarted', 'not_kept')],
+      [['ft-loading'], ['ft-starting'], ['ft-unloaded'], ['ft-unloaded'], ['ft-failed'], ['ft-not-kept'], [],
+       'warn', 'warn', 'warn', 'ok'])
+check("the reload's lines say what they mean", [TEXTS.get('ft-unloaded'), TEXTS.get('ft-not-kept')],
+      ["Suricata has not taken the last Apply's reload yet: it is asked again once Suricata has started, or at the "
+       "next Apply.", "Suricata's log is not kept on this firewall (System: Settings: Logging): whether it loaded "
+       "these rules, or refused any, is not known."])
+check('a reload under way while Suricata is not running: no line of it, the card says Suricata is not running',
+      ('ft-loading' in out['loading_stopped']['quiet'], out['loading_stopped']['cards'][0][3]),
+      (False, 'Suricata is not running'))
 check('the alerts unread: the card and the line', (out['matches_unread']['cards'][3][2:],
       'ft-matches-unread' in out['matches_unread']['quiet']), (['-', 'the alerts could not be read'], True))
 
@@ -327,15 +358,16 @@ check('By content: none for a type without content, on, off; By extension: on, o
       ['<span class="text-muted">-</span>', '<i class="fa fa-fw fa-check"></i>', '<span class="text-muted">off</span>',
        '<i class="fa fa-fw fa-check"></i>', '<span class="text-muted">off</span>'])
 check('In force: as set; Allow; set and not applied; changed by a policy; not installed; the Intrusion Detection off; '
-      'the plugin off; Block not written yet',
+      'the plugin off; Block not written yet; the last reload not in Suricata; Suricata not running',
       [t['force_as_set'], t['force_allow'], t['force_unapplied'], t['force_changed'], t['force_missing'], t['force_ids_off'],
-       t['force_off'], t['force_block_unapplied']],
+       t['force_off'], t['force_block_unapplied'], t['force_unloaded'], t['force_stopped']],
       ['<span class="text-success">as set</span>', '<span class="text-muted">-</span>',
        '<span class="text-warning">not applied yet</span>',
        '<span class="text-warning ft-wrap">Block 6 · Log 1 - drops to alerts</span>',
        '<span class="text-warning">not installed yet</span>',
        '<span class="text-muted">the Intrusion Detection is off</span>', '<span class="text-muted">-</span>',
-       '<span class="text-warning">not applied yet</span>'])
+       '<span class="text-warning">not applied yet</span>', '<span class="text-warning">not loaded yet</span>',
+       '<span class="text-danger">Suricata is not running</span>'])
 check('the dialog where Block cannot block: its option disabled, the select refreshed',
       out['dialog_no'], ['option[value="block"]', True, ['selectpicker type.action refresh']])
 check('the dialog where it can: its option enabled', out['dialog_yes'], False)
@@ -356,6 +388,15 @@ check('Apply on the Types tab: no form saved, the Apply, the page read again, th
 check('Apply on Settings: the form saved first', out['apply_settings'],
       ['SAVE /api/filetypes/settings/set frm_general', 'POST /api/filetypes/service/reconfigure'])
 s = out['said']
+check('what Apply says of a reload Suricata did not take at once: starting; started meanwhile; not taken in 30 s; '
+      'its log not kept',
+      [s['starting'], s['restarted'], s['pending'], s['not_kept']],
+      [['text-muted', 'Rules written: 3. Suricata was starting: it loads the rules as it starts.'],
+       ['text-muted', 'Rules written: 3. Suricata started while the reload was asked for, so it is asked again.'],
+       ['text-muted', 'Rules written: 3. Suricata had not taken the reload after 30 s: it is asked again once Suricata '
+                      'has started.'],
+       ['text-muted', "Rules written: 3. Suricata's log is not kept on this firewall (System: Settings: Logging): the "
+                      "reload is not followed."]])
 check('what Apply says: the Intrusion Detection off; nothing changed; no rule; Suricata not running; still loading; '
       'refused; failed',
       [s['off'], s['same'], s['none'], s['stopped'], s['loading'], s['refused'], s['failed']],

@@ -20,7 +20,10 @@
   (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
   changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the rule
   cache (`configctl ids query rules`); and any rule of another file inside this plugin's signature ids.
-- **the last Apply**, as make_rules.py kept it; and **the matches** of today (matches.py --summary).
+- **the last Apply**, as make_rules.py kept it, and **the last reload asked** read in Suricata's log now
+  (make_rules.outcome()): loaded, under way, starting, lost to a start, failed - so a line of the page clears itself
+  once Suricata has the rules, and In force says "not loaded yet" until then; and **the matches** of today
+  (matches.py --summary).
 
 Read only. Never fails its caller: one JSON answer, exit 0; what could not be read is said in it.
 """
@@ -32,6 +35,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common                                                            # noqa: E402
+import make_rules                                                        # noqa: E402
 import matches                                                           # noqa: E402
 
 # The page asks this through configd, which it waits 120 s for: these questions, Suricata's state (10 s) and
@@ -102,6 +106,16 @@ def last_error():
     """The last error Suricata's log has since its last start, as it said it, or None: the end of its newest day
     files (common.log_tail()), never latest.log, which can name an older day's file for up to an hour."""
     return common.last_error(common.log_tail())
+
+
+def reload_view(record):
+    """The last reload asked, as Suricata's log says of it now: {'state', 'loaded', 'kept', 'why', 'at'}, or None
+    where none was asked."""
+    if not isinstance(record, dict) or not record.get('asked'):
+        return None
+    state = make_rules.state_of(record)['state']
+    return {'state': state, 'loaded': make_rules.in_suricata(record, state), 'kept': bool(record.get('kept')),
+            'why': str(record.get('why') or ''), 'at': record.get('at')}
 
 
 def file_rules(catalogue):
@@ -206,6 +220,7 @@ def main():
         else:
             out['effective'], out['collisions'] = None, []
         out['last_apply'] = common.read_json('apply.json')
+        out['reload'] = reload_view((out['last_apply'] or {}).get('last_reload'))
         summary = matches.read(catalogue)
         today, blocked = matches.counts(summary['rows'])
         out['matches'] = {'read': summary['read'], 'today': today, 'blocked_today': blocked, 'more': summary['more']}

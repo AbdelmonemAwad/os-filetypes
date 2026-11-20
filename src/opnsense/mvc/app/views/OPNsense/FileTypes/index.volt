@@ -146,9 +146,10 @@
             const ids = status.ids || {};
             const rules = status.rules || {};
             const eff = status.effective || null;
-            const last = status.last_apply || {};
-            const loaded = (last.reload || {}).loaded || {};
-            const refused = (loaded.refused || []).length;
+            /* the last reload asked, as Suricata's log says of it now, and what it refused then */
+            const rl = status.reload || {};
+            const kept = (status.last_apply || {}).last_reload || {};
+            const refused = ((kept.loaded || {}).refused || []).length;
 
             /* the Intrusion Detection */
             let cls = '', value = "{{ lang._('off') }}", sub = "{{ lang._('nothing is inspected') }}";
@@ -184,8 +185,9 @@
             const types = rules.types || {};
             const logged = $.map(Object.keys(types), function (id) { return types[id] === 'log' ? id : null; }).length;
             const blocking = $.map(Object.keys(types), function (id) { return types[id] === 'block' ? id : null; }).length;
-            const trouble = (eff && (eff.changed || (ids.enabled && eff.missing))) || (status.collisions || []).length || refused;
-            cls = !on || !rules.count ? '' : (loaded.state === 'failed' ? 'bad' : (trouble ? 'warn' : 'ok'));
+            const trouble = (eff && (eff.changed || (ids.enabled && eff.missing))) || (status.collisions || []).length || refused ||
+                (ids.enabled && rl.loaded === false);
+            cls = !on || !rules.count ? '' : (rl.state === 'failed' ? 'bad' : (trouble ? 'warn' : 'ok'));
             $cards.append(card(cls, 'fa-list', "{{ lang._('Rules') }}", rules.count ? count(rules.count) : "{{ lang._('none') }}",
                 !on ? "{{ lang._('off: none written') }}" : fill("{{ lang._('Types logged %s, blocked %s') }}", [logged, blocking])));
 
@@ -220,8 +222,12 @@
                 .toggle(!!(status.collisions || []).length);
             $('#ft-refused').text(refused ? fill("{{ lang._('Suricata refused %s of these rules at the last Apply; its log says why: Services: Intrusion Detection: Log File.') }}",
                 [refused]) : '').toggle(on && !!refused);
-            $('#ft-loading').toggle(on && loaded.state === 'loading');
-            $('#ft-failed').toggle(on && loaded.state === 'failed');
+            const following = on && !!ids.enabled && ids.running !== false;
+            $('#ft-loading').toggle(following && rl.state === 'loading');
+            $('#ft-starting').toggle(following && rl.state === 'starting');
+            $('#ft-unloaded').toggle(following && (rl.state === 'restarted' || rl.state === 'pending'));
+            $('#ft-failed').toggle(following && rl.state === 'failed');
+            $('#ft-not-kept').toggle(on && !!ids.enabled && rl.state === 'unknown' && rl.kept === false);
             $('#ft-matches-unread').toggle(!m.read);
         }
 
@@ -254,6 +260,14 @@
                 parts.push(plain("{{ lang._('Suricata could not reload its rules: its log says why.') }}"));
             } else if (loaded.state === 'loading') {
                 parts.push(plain("{{ lang._('Suricata was still loading them after 30 s.') }}"));
+            } else if (loaded.state === 'starting') {
+                parts.push(plain("{{ lang._('Suricata was starting: it loads the rules as it starts.') }}"));
+            } else if (loaded.state === 'restarted') {
+                parts.push(plain("{{ lang._('Suricata started while the reload was asked for, so it is asked again.') }}"));
+            } else if (loaded.state === 'pending') {
+                parts.push(plain("{{ lang._('Suricata had not taken the reload after 30 s: it is asked again once Suricata has started.') }}"));
+            } else if (loaded.state === 'unknown') {
+                parts.push(plain("{{ lang._('Suricata\'s log is not kept on this firewall (System: Settings: Logging): the reload is not followed.') }}"));
             }
             if ((loaded.refused || []).length) {
                 parts.push(fill("{{ lang._('Suricata refused %s of them.') }}", [loaded.refused.length]));
@@ -347,12 +361,19 @@
                         if (!status.ids.enabled) {
                             return '<span class="text-muted">' + "{{ lang._('the Intrusion Detection is off') }}" + '</span>';
                         }
+                        if (status.ids.running === false) {
+                            return '<span class="text-danger">' + "{{ lang._('Suricata is not running') }}" + '</span>';
+                        }
                         const eff = status.effective && status.effective.types ? status.effective.types[row.id] : null;
                         if (!eff) {
                             return '<span class="text-muted">' + "{{ lang._('not known') }}" + '</span>';
                         }
                         if (eff.missing) {
                             return '<span class="text-warning">' + "{{ lang._('not installed yet') }}" + '</span>';
+                        }
+                        /* the last reload asked has not brought them into Suricata: under way, starting, lost, failed */
+                        if (status.reload && status.reload.loaded === false) {
+                            return '<span class="text-warning">' + "{{ lang._('not loaded yet') }}" + '</span>';
                         }
                         if (!eff.changed) {
                             return '<span class="text-success">' + "{{ lang._('as set') }}" + '</span>';
@@ -446,8 +467,11 @@
     <span id="ft-missing" class="ft-state text-warning" style="display: none;"></span>
     <span id="ft-collision" class="ft-state text-danger" style="display: none;"></span>
     <span id="ft-refused" class="ft-state text-danger" style="display: none;"></span>
-    <span id="ft-loading" class="ft-state text-warning" style="display: none;">{{ lang._('Suricata was still loading the rules when the last Apply ended.') }}</span>
+    <span id="ft-loading" class="ft-state text-warning" style="display: none;">{{ lang._('Suricata is still loading the rules of the last Apply.') }}</span>
+    <span id="ft-starting" class="ft-state text-warning" style="display: none;">{{ lang._('Suricata is starting: it loads the rules as it starts.') }}</span>
+    <span id="ft-unloaded" class="ft-state text-warning" style="display: none;">{{ lang._('Suricata has not taken the last Apply\'s reload yet: it is asked again once Suricata has started, or at the next Apply.') }}</span>
     <span id="ft-failed" class="ft-state text-danger" style="display: none;">{{ lang._('Suricata could not reload its rules at the last Apply; its log says why: Services: Intrusion Detection: Log File.') }}</span>
+    <span id="ft-not-kept" class="ft-state text-warning" style="display: none;">{{ lang._('Suricata\'s log is not kept on this firewall (System: Settings: Logging): whether it loaded these rules, or refused any, is not known.') }}</span>
     <span id="ft-matches-unread" class="ft-state text-warning" style="display: none;">{{ lang._('The Intrusion Detection\'s alerts could not be read.') }}</span>
     <span>{{ lang._('Not seen: a file in HTTPS or QUIC, which carry it encrypted, and one that starts after the first 1 MiB of a connection kept open. The rules are written for HTTP.') }}</span>
 </div>

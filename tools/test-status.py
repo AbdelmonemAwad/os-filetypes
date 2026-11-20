@@ -43,9 +43,9 @@ def run():
     return code, json.loads(out.getvalue())
 
 
-def write_rules(types, enabled=True, ids=None):
+def write_rules(types, enabled=True, ids=None, loglocal='1'):
     """The rules file and its installed copy as an Apply leaves them."""
-    box.write('CONFIG', config(enabled=enabled, types=types, ids=ids))
+    box.write('CONFIG', config(enabled=enabled, types=types, ids=ids, loglocal=loglocal))
     out = io.StringIO()
     real = sys.stdout
     sys.stdout = out
@@ -84,6 +84,32 @@ check('configd asked: ids status, ids query rules for the block\'s ids, ids quer
 check('the last Apply passed on', (got['last_apply']['rules'], got['last_apply']['reload']['loaded']['state']), (9, 'complete'))
 check('the matches of today passed on', got['matches'], {'read': True, 'today': 0, 'blocked_today': 0, 'more': False})
 check('the block\'s ids for the page', (got['first'], got['last']), (1717000, 1717999))
+check('the last reload asked, read in Suricata\'s log now: complete, loaded', (got['reload']['state'],
+      got['reload']['loaded'], got['reload']['kept'], got['reload']['why']), ('complete', True, True, 'changed'))
+
+# the last reload asked, as Suricata's log says of it now - not as the Apply's wait left it
+RELOAD = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+box.reload_log = ['<Notice> -- rule reload starting']
+write_rules({'programs': ('block', '1', '1')})
+code, got = run()
+check('a reload still under way after the Apply\'s wait: said so, not loaded yet', (got['reload']['state'],
+      got['reload']['loaded'], got['last_apply']['reload']['loaded']['state']), ('loading', False, 'loading'))
+box.log('<Notice> -- rule reload complete')
+code, got = run()
+check('that reload ended since, with no Apply: loaded - the line clears itself', (got['reload']['state'],
+      got['reload']['loaded']), ('complete', True))
+box.reload_log = ['<Notice> -- Threads created -> W: 4 FM: 1 FR: 1   Engine started.']
+write_rules({'programs': ('block', '1', '0')})
+code, got = run()
+check('a reload lost to a Suricata start: not loaded yet', (got['reload']['state'], got['reload']['loaded']),
+      ('restarted', False))
+box.reload_log = RELOAD
+write_rules({'programs': ('block', '0', '1')}, loglocal='0')
+code, got = run()
+check('local logging off: the reload not followed, configd\'s OK taken - loaded, the log said not kept',
+      (got['reload']['state'], got['reload']['loaded'], got['reload']['kept']), ('unknown', True, False))
+write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '1')})
+box.answers[('ids', 'query', 'rules')] = cache_rows()
 
 # a policy turns a drop into an alert; the owner turns a rule off in Rules
 copy = box.read('INSTALLED')

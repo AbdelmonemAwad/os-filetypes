@@ -241,16 +241,123 @@ status, got = applied()
 check('Apply again, nothing changed, the last reload complete: no reload',
       (got['changed'], got['reload'], box.asked()), (False, {'asked': False, 'why': 'unchanged'}, []))
 
+STATE_FILE = os.path.join(common.STATE, 'apply.json')
+NOTHING = {'asked': False, 'why': 'unchanged'}
+ENGINE_STARTED = '<Notice> -- Threads created -> W: 4 FM: 1 FR: 1   Engine started.'
+VERSION = '<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode'
+
+# a reload slower than the wait (the review's scenario): "rule reload starting" inside it, "complete" after it
 box.reload_log = ['<Notice> -- rule reload starting']
 box.write('CONFIG', config(types={'programs': ('log', '1', '1')}))
 slept.clear()
 status, got = applied()
 check('Apply, Suricata slow: still loading after the wait, looked at a second at a time',
       (got['reload']['loaded']['state'], len(slept) >= 1, set(slept)), ('loading', True, {1}))
+check('Apply, Suricata slow: the reload kept with its two marks, for the Applies after it',
+      (got['last_reload']['token'] == got['reload']['token'], got['last_reload']['kept'],
+       os.path.basename(got['last_reload']['mark']['path']), got['last_reload']['after']['size'] >
+       got['last_reload']['mark']['size']), (True, True, 'suricata_20261120.log', True))
+status, got = applied()
+check('Apply again while that reload is under way: not asked again', (got['reload'], box.asked()), (NOTHING, []))
+box.log('<Notice> -- rule reload complete')
+for n in (1, 2, 3):
+    status, got = applied()
+    check('Apply %d with nothing changed, the slow reload ended after the wait: nothing asked again' % n,
+          (got['reload'], box.asked(), make_rules.state_of(got['last_reload'])['state']), (NOTHING, [], 'complete'))
+
+# a reload begun and never ended: under way for a while, lost after LOST_AFTER
+box.write('CONFIG', config(types={'programs': ('log', '0', '1')}))
+status, got = applied()
+kept = json.loads(box.read(STATE_FILE))
+kept['last_reload']['at'] -= make_rules.LOST_AFTER + 1
+box.write(STATE_FILE, json.dumps(kept))
 box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
 status, got = applied()
-check('Apply after a reload that did not complete: asked again, though the file is the same',
-      (got['changed'], got['reload']['why'], got['reload']['loaded']['state']), (False, 'again', 'complete'))
+check('a reload begun and not ended after 15 minutes: taken as lost, asked again',
+      (got['reload']['why'], got['reload']['loaded']['state']), ('again', 'complete'))
+
+# an Apply while Suricata starts: Suricata 8.0.8 ignores the signal until it has started
+box.answers[('-d', 'filetypes', 'follow')] = '6c2f8e3a-follow'
+box.reload_log = [ENGINE_STARTED]           # the start in progress ends; the signal it ignored brings no reload
+box.write('CONFIG', config(types={'programs': ('log', '1', '0')}))
+slept.clear()
+status, got = applied()
+check('Apply while Suricata starts, the start ending in the wait with no reload: lost to the start, the wait '
+      'ended, the follower started in configd\'s background',
+      (got['reload']['loaded']['state'], slept, box.asked()[-1], got['reload']['followed']),
+      ('restarted', [], '-d filetypes follow', True))
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+box.forget()
+followed = make_rules.follow(looks=3, sleep=lambda s: None)
+kept = json.loads(box.read(STATE_FILE))
+check('the follower: the reload asked again at once, Suricata started; kept as the last, complete',
+      (followed['followed'], box.asked()[:1], kept['last_reload']['why'], kept['last_reload']['loaded']['state'],
+       kept['reload']['why']), ('complete', ['ids reload'], 'after a start', 'complete', 'changed'))
+status, got = applied()
+check('Apply after the follower brought them in: nothing asked again', (got['reload'], box.asked()), (NOTHING, []))
+
+box.reload_log = None                       # a start under way past the wait: nothing in the log for 30 s
+box.write('CONFIG', config(types={'programs': ('block', '1', '0')}))
+status, got = applied()
+check('Apply while a start lasts past the wait: nothing taken - pending, the follower started',
+      (got['reload']['loaded']['state'], got['reload']['followed']), ('pending', True))
+looked = []
+
+
+def starting_then_started(seconds):
+    looked.append(seconds)
+    if len(looked) == 3:
+        box.log(ENGINE_STARTED)
+
+
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+box.forget()
+followed = make_rules.follow(looks=20, sleep=starting_then_started)
+check('the follower: a second at a time until the start ended, then the reload asked again, once, complete',
+      (followed['followed'], len(looked), box.asked().count('ids reload'),
+       json.loads(box.read(STATE_FILE))['last_reload']['why']), ('complete', 3, 1, 'after a start'))
+check('the follower again, nothing left to follow: nothing asked', (make_rules.follow(looks=3, sleep=lambda s: None)
+      ['followed'], box.asked().count('ids reload')), ('complete', 1))
+
+box.write('CONFIG', config(types={'programs': ('block', '0', '1')}))
+box.reload_log = [ENGINE_STARTED]
+status, got = applied()
+box.write('CONFIG', config(types={'programs': ('log', '1', '1')}))
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+status, got = applied()                     # a later Apply asked its own reload before the follower ran
+box.forget()
+check('the follower of a reload a later Apply replaced: nothing asked', (make_rules.follow(looks=3,
+      sleep=lambda s: None)['followed'], box.asked()), ('complete', []))
+kept = json.loads(box.read(STATE_FILE))
+kept['last_reload'] = dict(kept['last_reload'], token='an older one', loaded={'state': 'restarted', 'refused': []})
+box.write(STATE_FILE, json.dumps(kept))
+check('ask_again(): the reload followed no longer the last one asked - superseded, nothing asked',
+      (make_rules.ask_again('another'), box.asked()), ('superseded', []))
+box.write('CONFIG', config(types={'programs': ('log', '0', '1')}))
+box.reload_log = None
+status, got = applied()
+box.answers[('ids', 'status')] = 'suricata is not running.'
+box.forget()
+check('the follower, Suricata stopped while it waited: given up (its start reads the copy), nothing asked',
+      (got['reload']['loaded']['state'], make_rules.follow(looks=30, sleep=lambda s: None)['followed'],
+       box.asked().count('ids reload')), ('pending', 'not running', 0))
+box.answers[('ids', 'status')] = 'suricata is running as pid 4242.'
+
+# a start begun after the install (the Intrusion Detection's own Apply right after ours): it reads the copy
+box.reload_log = None
+box.status_log = [VERSION]
+box.write('CONFIG', config(types={'programs': ('block', '1', '1')}))
+status, got = applied()
+check('Apply, a start begun once the copy was installed: starting, no follower, nothing asked again',
+      (got['reload']['loaded']['state'], 'followed' in got['reload'], box.asked()[-1]), ('starting', False, 'ids status'))
+status, got = applied()
+check('Apply during that start: nothing asked (the start reads the copy)', (got['reload'], box.asked()), (NOTHING, []))
+box.log('<Error> -- error parsing signature "drop http any any -> any any (msg:\\"x\\"; sid:1717001; rev:1;)" from '
+        'file %s at line 5' % common.INSTALLED, ENGINE_STARTED)
+check('outcome(): that start ended - complete, with what it refused of this file',
+      (make_rules.outcome(got['last_reload'])['state'], len(make_rules.outcome(got['last_reload'])['refused'])),
+      ('complete', 1))
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
 
 box.reload_log = ['<Notice> -- rule reload starting',
                   '<Error> -- error parsing signature "alert http any any -> any any (msg:\\"x\\"; sid:1717001;)" from '
@@ -258,7 +365,7 @@ box.reload_log = ['<Notice> -- rule reload starting',
                   '<Error> -- error parsing signature "alert tcp any any -> any any (sid:9;)" from file '
                   '/usr/local/etc/suricata/opnsense.rules/other.rules at line 1',
                   '<Notice> -- rule reload complete']
-box.write('CONFIG', config(types={'programs': ('log', '0', '1')}))
+box.write('CONFIG', config(types={'office': ('log', '1', '1')}))
 status, got = applied()
 check('Apply: a rule of this file Suricata refused said, another file\'s not',
       (got['reload']['loaded']['state'], len(got['reload']['loaded']['refused']),
@@ -278,6 +385,7 @@ box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload c
 
 box.answers[('ids', 'status')] = 'suricata is not running.'
 box.answers[('ids', 'reload')] = 'Error (1)'
+box.reload_log = None
 box.write('CONFIG', config(types={'scripts': ('log', '1', '1')}))
 slept.clear()
 status, got = applied()
@@ -286,8 +394,16 @@ check('Apply, Suricata not running: installRules.py run all the same, the signal
 box.answers[('ids', 'status')] = 'suricata is running as pid 4242.'
 box.answers[('ids', 'reload')] = 'OK'
 status, got = applied()
-check('Apply after that: asked again, Suricata running now', (got['reload']['why'], got['reload']['loaded']['state']),
-      ('again', 'complete'))
+check('Apply after that, nothing changed: not asked again - with no Suricata to take the signal then, its start '
+      'reads the installed copy', (got['reload'], box.asked()), (NOTHING, []))
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+check('unsettled(), the log not kept: asked again after configd\'s error alone - not after its OK, nor with no '
+      'Suricata running then; nothing to settle where none was asked',
+      [make_rules.unsettled(r) for r in (
+          {'asked': True, 'kept': False, 'answer': 'Error (1)', 'running': True},
+          {'asked': True, 'kept': False, 'answer': 'OK', 'running': True},
+          {'asked': True, 'kept': False, 'answer': 'Error (1)', 'running': False},
+          None, {'asked': False})], [True, False, False, False, False])
 
 box.remove('INSTALLED')
 status, got = applied()
@@ -310,7 +426,8 @@ check('Apply, the plugin off: the file taken out, the reload asked',
       (got['enabled'], got['rules'], got['file'], box.exists('RULES'), got['reload']['why']),
       (False, 0, False, False, 'changed'))
 check('Apply, the plugin off: the installed copy gone with the reload', box.exists('INSTALLED'), False)
-box.write(os.path.join(common.STATE, 'apply.json'), json.dumps({'reload': {'asked': True, 'answer': 'Error (1)'}}))
+box.write(os.path.join(common.STATE, 'apply.json'), json.dumps({'last_reload': {'asked': True, 'answer': 'Error (1)',
+                                                                                'kept': False, 'running': True}}))
 status, got = applied()
 check('Apply, the plugin off, nothing installed, the last reload not ended: nothing to ask again',
       (got['reload'], box.asked()), ({'asked': False, 'why': 'unchanged'}, []))
@@ -358,15 +475,22 @@ status, got = applied(['--remove'])
 check('--remove, only installed_rules.yaml naming it: reloaded', got['reload']['why'], 'removed')
 
 # --- Suricata's log as OPNsense keeps it: day files, latest.log a link moved hourly -----------------------------
+
+
+def asked(mark):
+    """A reload asked at the mark, as reload_ids() keeps it: both marks the same."""
+    return {'asked': True, 'kept': mark is not None, 'mark': mark, 'after': mark}
+
+
 RELOAD = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
 box.clear_log()
 box.log('<Notice> -- rule reload starting', '<Notice> -- rule reload complete')
 mark = common.log_mark()
 check('log_mark(): the newest day file, where it ends', (os.path.basename(mark['path']), mark['size'] > 0),
       ('suricata_20261120.log', True))
-check('loaded(): what was there before the mark is not read', make_rules.loaded(mark, 0)['state'], 'pending')
+check('loaded(): what was there before the mark is not read', make_rules.loaded(asked(mark), 0)['state'], 'pending')
 box.log(*RELOAD)
-check('loaded(): what came after it is', make_rules.loaded(mark, 0)['state'], 'complete')
+check('loaded(): what came after it is', make_rules.loaded(asked(mark), 0)['state'], 'complete')
 box.clear_log()
 box.log('<Notice> -- rule reload complete', day='20261118')
 box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode', day='20261119')
@@ -382,7 +506,7 @@ check('Apply on a quiet day, latest.log still on yesterday\'s file, the reload i
       ('suricata_20261119.log', ['latest.log', 'suricata_20261118.log', 'suricata_20261119.log', 'suricata_20261120.log'],
        'complete'))
 check('loaded(): a mark of yesterday\'s file, the lines in today\'s new one, read whole',
-      make_rules.loaded(mark, 0)['state'], 'complete')
+      make_rules.loaded(asked(mark), 0)['state'], 'complete')
 box.clear_log()
 box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode')
 mark = common.log_mark()
@@ -391,12 +515,12 @@ day = box.day_file()
 os.rename(day, day.replace('.log', '.0001.log'))        # log_archive's rotation within a day, past its size
 box.log('<Notice> -- rule reload complete')             # syslog-ng's new file of the same day
 check('loaded(): a day file rotated after the mark - its rest read by its inode under its new name, then the new file',
-      ([os.path.basename(f[0]) for f in common.log_files()], make_rules.loaded(mark, 0)['state']),
+      ([os.path.basename(f[0]) for f in common.log_files()], make_rules.loaded(asked(mark), 0)['state']),
       (['suricata_20261120.0001.log', 'suricata_20261120.log'], 'complete'))
 box.clear_log()
-check('loaded(): a log that cannot be read - not known', make_rules.loaded(None, 0)['state'], 'unknown')
+check('loaded(): a log that cannot be read - not known', make_rules.loaded(asked(None), 0)['state'], 'unknown')
 check('loaded(): no day file at all at the end of the wait (syslog-ng writes none) - not known',
-      make_rules.loaded(common.log_mark(), 0)['state'], 'unknown')
+      make_rules.loaded(asked(common.log_mark()), 0)['state'], 'unknown')
 
 # local logging off (System: Settings: Logging): no file is written, the reload is not followed
 box.write('CONFIG', config(types={'pdf': ('block', '1', '1')}, loglocal='0'))
@@ -413,10 +537,12 @@ status, got = applied()
 check('Apply again, nothing changed, local logging off: configd\'s OK taken for the end - nothing asked again',
       (got['reload'], box.asked()), ({'asked': False, 'why': 'unchanged'}, []))
 box.reload_log = RELOAD
-check('settled(): OK and complete; OK where the log is not kept; nothing else', [make_rules.settled(r) for r in (
-    None, {'asked': False}, {'asked': True, 'answer': 'OK', 'loaded': {'state': 'complete'}},
-    {'asked': True, 'answer': 'OK', 'loaded': {'state': 'unknown'}},
-    {'asked': True, 'answer': 'OK', 'loaded': {'state': 'loading'}}, {'asked': True, 'answer': 'Error (1)'})],
-      [True, True, True, True, False, False])
+check('in_suricata(): complete seen in its wait; where the log is not kept, configd\'s OK or no Suricata running then; '
+      'nothing to say where none was asked', [make_rules.in_suricata(r) for r in (
+          None, {'asked': False}, {'asked': True, 'kept': True, 'answer': 'OK', 'loaded': {'state': 'complete'}},
+          {'asked': True, 'kept': False, 'answer': 'OK', 'running': True},
+          {'asked': True, 'kept': False, 'answer': 'Error (1)', 'running': False},
+          {'asked': True, 'kept': False, 'answer': 'Error (1)', 'running': True})],
+      [None, None, True, True, True, False])
 
 sys.exit(done())
