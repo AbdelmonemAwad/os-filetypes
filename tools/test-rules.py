@@ -6,7 +6,8 @@ them act - run in a temporary root (tools/fakebox.py) with stand-ins for configc
 
 What is checked: types.json as common.load_types() takes it - every type with its id, name and note, every sid once
 inside the block of 1000, each text and extension of a form a rule takes whole, the lab's measured libmagic text
-holding the text each rule looks for - and a file refused for each fault planted in a copy; the rules of each
+holding the text each rule looks for - and a file refused for each fault planted in a copy; the model's XML in step
+with it (its types' ids and names, in order) and with common.py's defaults (off, Allow, both kinds); the rules of each
 setting, in the form the lab measured, each read back as Suricata's grammar for these keywords has it and as
 OPNsense's rule cache reads a rule (core 26.7.9, lib/rulecache.py, list_rules()); Allow, and the plugin off, writing
 no file; the file written beside itself and renamed, 0644, never under a name ending in .rules; the reload asked
@@ -25,9 +26,10 @@ import os
 import re
 import stat
 import sys
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fakebox import Box, check, done, config                             # noqa: E402
+from fakebox import Box, check, done, config, ROOT                       # noqa: E402
 import common                                                            # noqa: E402
 import make_rules                                                        # noqa: E402
 
@@ -52,10 +54,24 @@ check('types.json: content for programs, archives, Office, PDF and Android; scri
 measured = [(e['text'], e['measured']) for t in catalogue['types'] for e in t['magic'] if e['measured']]
 check('types.json: each text libmagic was measured printing is in what it printed (filemagic looks for it in any case)',
       [m for m in measured if m[0].lower() not in m[1].lower()], [])
-check('types.json: measured, the lab\'s eight texts (PE32, Zip, Word, Excel, PowerPoint, PDF, Android) and null else',
+check('types.json: measured, the lab\'s seven texts (PE32, Zip, Word, Excel, PowerPoint, PDF, Android), null else',
       len(measured), 7)
 check('types.json: the macro twins by extension (docm, xlsm, pptm among them)',
       {'docm', 'xlsm', 'pptm'} <= {e['ext'] for e in types['macros']['extensions']}, True)
+
+# --- the model's XML, in step with types.json and with common.settings() ----------------------------------------
+model = ET.parse(os.path.join(ROOT, 'src', 'opnsense', 'mvc', 'app', 'models', 'OPNsense', 'FileTypes',
+                              'FileTypes.xml')).getroot()
+row = model.find('items/types/type')
+check('the model: mounted at OPNsense/FileTypes, where common.py reads it', model.findtext('mount'), '//OPNsense/FileTypes')
+check('the model\'s types are types.json\'s, ids and names, in its order',
+      [(o.tag, o.text) for o in row.find('name/OptionValues')], [(t['id'], t['name']) for t in catalogue['types']])
+check('the model: off by default (settled point 4)', model.findtext('items/general/enabled/Default'), '0')
+check('the model: Allow, Log, Block - Allow by default, as common.settings() takes a type with no row',
+      ([o.tag for o in row.find('action/OptionValues')], row.findtext('action/Default')), (['allow', 'log', 'block'], 'allow'))
+check('the model: by content and by extension by default, as common.settings() takes them',
+      (row.findtext('magic/Default'), row.findtext('extension/Default'), row.get('type')), ('1', '1', 'ArrayField'))
+check('common.ACTIONS: the model\'s', common.ACTIONS, tuple(o.tag for o in row.find('action/OptionValues')))
 
 
 def refused(change):

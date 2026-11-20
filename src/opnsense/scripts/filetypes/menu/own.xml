@@ -1,0 +1,17 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<menu>
+    <!--
+        Where os-xgs-npu is not installed: Services: Intrusion Detection: File Types, beside the Intrusion
+        Detection's own Administration (10) and Policy (20) and before its Log File (100), as it writes rules for
+        it (settled point 10). The section carries the name and icon OPNsense's IDS menu gives it, so the two make
+        one section. place-menu.sh copies this file, or xgs.xml, to the model's Menu/Menu.xml.
+    -->
+    <Services>
+        <IDS VisibleName="Intrusion Detection" cssClass="fa fa-shield fa-fw">
+            <FileTypes order="30" VisibleName="File Types" url="/ui/filetypes"/>
+        </IDS>
+    </Services>
+</menu>

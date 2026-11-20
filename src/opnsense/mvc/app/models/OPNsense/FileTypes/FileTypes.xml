@@ -1,0 +1,65 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<model>
+    <mount>//OPNsense/FileTypes</mount>
+    <version>1.0.0</version>
+    <description>File Types</description>
+    <items>
+        <!--
+            scripts/filetypes/common.py reads these straight out of config.xml by element name, so the names are
+            not free.
+        -->
+        <general>
+            <!-- Off by default (settled point 4): a type set to Block drops traffic, so nothing is written until
+                 the owner turns it on and applies. -->
+            <enabled type="BooleanField">
+                <Required>Y</Required>
+                <Default>0</Default>
+            </enabled>
+        </general>
+        <!--
+            A row for each type the owner has set, made on its first edit (FileTypes::getTypeNode(), as the
+            Intrusion Detection's own model keeps its rulesets); a type with no row is Allow, matched both ways.
+            The types themselves are scripts/filetypes/types.json's: name's options are its ids and names, in its
+            order, and tools/test-model.php holds the two to each other.
+        -->
+        <types>
+            <type type="ArrayField">
+                <name type="OptionField">
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <programs>Windows programs and libraries</programs>
+                        <scripts>Scripts</scripts>
+                        <archives>Archives</archives>
+                        <office>Office 2007+ documents</office>
+                        <macros>Office documents with macros</macros>
+                        <pdf>PDF documents</pdf>
+                        <android>Android packages</android>
+                    </OptionValues>
+                </name>
+                <!-- Allow writes no rule; Log an alert rule; Block a drop rule, which drops in IPS mode only -->
+                <action type="OptionField">
+                    <Required>Y</Required>
+                    <Default>allow</Default>
+                    <OptionValues>
+                        <allow>Allow</allow>
+                        <log>Log</log>
+                        <block>Block</block>
+                    </OptionValues>
+                </action>
+                <!-- By content: a rule for each text libmagic names the type by (filemagic) -->
+                <magic type="BooleanField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                </magic>
+                <!-- By extension: a rule for each of its extensions (fileext) -->
+                <extension type="BooleanField">
+                    <Required>Y</Required>
+                    <Default>1</Default>
+                </extension>
+            </type>
+        </types>
+    </items>
+</model>

@@ -1,0 +1,18 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<acl>
+    <!--
+        A privilege of its own: the page sets what the Intrusion Detection drops, and shows its alerts for this
+        plugin's rules - the addresses and the files of connections - so it is given to those trusted with both.
+    -->
+    <page-services-filetypes>
+        <name>Services: Intrusion Detection: File Types</name>
+        <description>Allow access to the file types policy: which types are logged or blocked, the rules it writes for the Intrusion Detection, and what they matched</description>
+        <patterns>
+            <pattern>ui/filetypes/*</pattern>
+            <pattern>api/filetypes/*</pattern>
+        </patterns>
+    </page-services-filetypes>
+</acl>
