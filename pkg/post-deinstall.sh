@@ -25,11 +25,17 @@ if [ -f /usr/local/etc/rc.configure_plugins ]; then
 fi
 
 # The rules file is not one of the package's files: make_rules.py writes it. Should pre-deinstall not have taken
-# it out - configd not answering - it goes here, and the Intrusion Detection's rules are reloaded without it, so
-# no drop rule of the plugin outlives it.
-if [ -f /usr/local/etc/suricata/rules/os-filetypes.rules ]; then
+# it out - configd not answering - the file, its installed copy or its line in installed_rules.yaml is still
+# there: the file goes here, and the Intrusion Detection's own reload is run as configd runs it (actions_ids.conf
+# [reload]) - not through configd, which the restart above may not have brought up yet - so no drop rule of the
+# plugin outlives it.
+if [ -f /usr/local/etc/suricata/rules/os-filetypes.rules ] || \
+    [ -f /usr/local/etc/suricata/opnsense.rules/os-filetypes.rules ] || \
+    grep -qs 'os-filetypes\.rules' /usr/local/etc/suricata/installed_rules.yaml; then
 	rm -f /usr/local/etc/suricata/rules/os-filetypes.rules
-	[ -f /usr/local/sbin/configctl ] && /usr/local/sbin/configctl ids reload > /dev/null 2>&1 || true
+	if [ -x /usr/local/opnsense/scripts/suricata/installRules.py ]; then
+		/usr/local/opnsense/scripts/suricata/installRules.py > /dev/null 2>&1 && pkill -USR2 suricata > /dev/null 2>&1 || true
+	fi
 fi
 
 # The menu file place-menu.sh wrote is not one of the package's files, so pkg left it, and the

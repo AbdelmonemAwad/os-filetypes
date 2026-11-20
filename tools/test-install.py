@@ -36,6 +36,10 @@ XGS = '/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml'
 STATE = '/var/db/os-filetypes'
 SHARE = '/usr/local/share/os-filetypes'
 RULES = '/usr/local/etc/suricata/rules/os-filetypes.rules'
+INSTALLED = '/usr/local/etc/suricata/opnsense.rules/os-filetypes.rules'
+INSTALLED_LIST = '/usr/local/etc/suricata/installed_rules.yaml'
+INSTALL_RULES = '/usr/local/opnsense/scripts/suricata/installRules.py'
+FALLBACK = ['installRules.py', 'pkill -USR2 suricata']
 OTHER_RULES = '/usr/local/etc/suricata/rules/emerging-policy.rules'
 CACHES = ['/var/lib/php/tmp/opnsense_menu_cache.xml', '/var/lib/php/tmp/opnsense_acl_cache.json',
           '/tmp/opnsense_menu_cache.xml', '/tmp/opnsense_acl_cache.json']
@@ -87,10 +91,18 @@ class Box:
                                'else echo \'{"enabled": false, "status": "ok"}\'; fi ;;\n'
                                '*) echo OK ;;\nesac' % (self.calls, self.enabled))
         self.stub('service', 'echo "service $*" >> %s' % self.calls)
+        self.stub('pkill', 'echo "pkill $*" >> %s' % self.calls)
         self.stub('mktemp', 'if [ "$1" = -d ] && [ "$2" = -t ]; then exec /usr/bin/env mktemp -d '
                             '"${TMPDIR:-/tmp}/$3.XXXXXX"; fi\nexec /usr/bin/env mktemp "$@"', real='mktemp')
         self.stub('install', 'a=""\nwhile [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a="$a \'$1\'"; shift ;; '
                              'esac; done\neval exec /usr/bin/env install $a', real='install')
+
+    def install_rules_stub(self):
+        """OPNsense's own installRules.py, as the removal's fallback runs it: written down, and what it does with a
+        file gone from rules/ - its copy and its line in installed_rules.yaml taken away."""
+        self.write(self.fake + INSTALL_RULES, '#!/bin/sh\necho "installRules.py" >> %s\n'
+                   'rm -f %s\nprintf "%%%%YAML 1.1\\n---\\nrule-files:\\n" > %s\n'
+                   % (self.calls, self.fake + INSTALLED, self.fake + INSTALLED_LIST), 0o755)
 
     def stub(self, name, body, real=None):
         path = os.path.join(self.bin, name)
@@ -250,16 +262,36 @@ with tempfile.TemporaryDirectory() as tmp:
           [OTHER, OTHER_RULES])
     check('uninstall.sh: said', (rc, out.strip().splitlines()[-1]), (0, 'File Types removed; its settings stay in config.xml'))
 
-    # uninstall.sh where configd did not take the rules file out: taken out here, the rules reloaded without it
+    # uninstall.sh where configd did not take the rules out (the stand-in configctl answers and does nothing, as a
+    # configd that does not run the action): the file taken out here, and the Intrusion Detection's own reload run
+    # directly - installRules.py, then Suricata's signal - not through configd again
+    box.install_rules_stub()
+    rule = 'drop http any any -> any any (msg:"x"; fileext:"exe"; sid:1717011; rev:1;)\n'
     shutil.copytree(os.path.join(box.repo, 'src'), box.fake + LOCAL, dirs_exist_ok=True)
-    box.write(box.fake + RULES, 'drop http any any -> any any (msg:"x"; fileext:"exe"; sid:1717011; rev:1;)\n')
+    box.write(box.fake + RULES, rule)
+    box.write(box.fake + INSTALLED, rule)
     box.forget()
     rc, out = box.run('install/uninstall.sh')
-    check('uninstall.sh, the rules file still there after configd: taken out, the Intrusion Detection\'s rules reloaded',
-          (box.called()[:2], box.there([RULES]), box.plugin_files()),
-          (['configctl filetypes remove', 'configctl ids reload'], [], []))
+    check('uninstall.sh, the rules file still there after configd: taken out, installRules.py and the signal run '
+          'directly, its installed copy gone', (box.called()[:3], box.there([RULES, INSTALLED]), box.plugin_files()),
+          (['configctl filetypes remove'] + FALLBACK, [], []))
+    shutil.copytree(os.path.join(box.repo, 'src'), box.fake + LOCAL, dirs_exist_ok=True)
+    box.write(box.fake + INSTALLED, rule)
+    box.forget()
     rc, out = box.run('install/uninstall.sh')
-    check('uninstall.sh again, nothing there: ends 0', rc, 0)
+    check('uninstall.sh, the file gone but its copy still installed (turned off with the Intrusion Detection off): '
+          'the reload run all the same, the copy gone', (box.called()[:3], box.there([INSTALLED])),
+          (['configctl filetypes remove'] + FALLBACK, []))
+    shutil.copytree(os.path.join(box.repo, 'src'), box.fake + LOCAL, dirs_exist_ok=True)
+    box.write(box.fake + INSTALLED_LIST, '%YAML 1.1\n---\nrule-files:\n - os-filetypes.rules\n')
+    box.forget()
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh, only installed_rules.yaml naming it: the reload run all the same',
+          (box.called()[:3], 'os-filetypes' in box.read(INSTALLED_LIST)), (['configctl filetypes remove'] + FALLBACK, False))
+    box.forget()
+    rc, out = box.run('install/uninstall.sh')
+    check('uninstall.sh again, nothing there: ends 0, no reload of its own', (rc, box.called()),
+          (0, ['configctl filetypes remove', 'service configd restart']))
 
     # the package: pkg lays down the files of src/; post-install places the menu and applies; pre-deinstall takes
     # the rules out; post-deinstall leaves nothing, and nothing is done in an upgrade
@@ -301,9 +333,15 @@ with tempfile.TemporaryDirectory() as tmp:
     rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
     check('post-deinstall.sh: nothing of the plugin left - the rules file, the menu file, Python\'s caches, the state, '
           'the self-update\'s files, the compiled page', box.plugin_files(), [])
-    check('post-deinstall.sh: configd told, the rules reloaded without the file pre-deinstall left, said',
+    check('post-deinstall.sh: configd told; the file pre-deinstall left taken out, the Intrusion Detection\'s own '
+          'reload run directly, not through configd just restarted; said',
           (box.called(), out.strip().splitlines()[-1]),
-          (['service configd restart', 'configctl ids reload'], 'File Types removed; its settings stay in config.xml'))
+          (['service configd restart'] + FALLBACK, 'File Types removed; its settings stay in config.xml'))
+    box.write(box.fake + INSTALLED, 'drop http any any -> any any (msg:"x"; fileext:"exe"; sid:1717011; rev:1;)\n')
+    box.forget()
+    rc, out = box.run('pkg/post-deinstall.sh', env={'PKG_UPGRADE': ''})
+    check('post-deinstall.sh, only the installed copy left: the reload run all the same, the copy gone',
+          (box.called(), box.there([INSTALLED])), (['service configd restart'] + FALLBACK, []))
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

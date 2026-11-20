@@ -11,11 +11,15 @@
 # every OPNsense plugin keeps them.
 
 configctl filetypes remove > /dev/null 2>&1 || true
-# Should configd not have answered, the file is taken out here and the rules reloaded without it all the same:
-# a rules file left behind would go on being installed, and its drop rules on dropping.
-if [ -f /usr/local/etc/suricata/rules/os-filetypes.rules ]; then
+# Should configd not have answered - the case this is for - the file, its installed copy or its line in
+# installed_rules.yaml is still there: the file is taken out here, and the Intrusion Detection's own reload run as
+# configd runs it (actions_ids.conf [reload], both as root), not through configd again. installRules.py removes the
+# copy of a file gone from rules/; a copy left would go on being loaded, and its drop rules on dropping.
+if [ -f /usr/local/etc/suricata/rules/os-filetypes.rules ] || \
+    [ -f /usr/local/etc/suricata/opnsense.rules/os-filetypes.rules ] || \
+    grep -qs 'os-filetypes\.rules' /usr/local/etc/suricata/installed_rules.yaml; then
     rm -f /usr/local/etc/suricata/rules/os-filetypes.rules
-    configctl ids reload > /dev/null 2>&1 || true
+    /usr/local/opnsense/scripts/suricata/installRules.py > /dev/null 2>&1 && pkill -USR2 suricata > /dev/null 2>&1 || true
 fi
 
 # the actions, then everything else src/ lays down
