@@ -163,6 +163,9 @@ out.off = show(function (s) { s.enabled = false; s.rules = { file: false, count:
 out.ids_off = show(function (s) { s.ids.enabled = false; s.ids.running = false; s.effective = null; });
 out.ids_mode = show(function (s) { s.ids.mode = 'ids'; s.ids.capture = 'pcap'; s.block_possible = false; });
 out.not_running = show(function (s) { s.ids.running = false; s.ids.last_error = 'opening devname netmap:igc1/R failed: Invalid argument'; });
+out.escaped = show(function (s) { s.ids.running = false; s.ids.last_error = 'pf -&gt; netmap:igc1 &amp; more';
+    s.mtu_over = [{ interface: 'LAN &amp; Wi-Fi', device: 'igc1', mtu: 9000, carries: 2048, buffer: 2048, starts: false,
+                    frames: null }]; });
 out.mtu = show(function (s) { s.ids.running = false; s.mtu_over = [{ interface: 'LAN', device: 'igc1', mtu: 9000, carries: 2048,
     buffer: 2048, starts: false, frames: null }]; });
 out.mtu_cut = show(function (s) { s.project = true; s.xgs = { read: true, inspect_then_hardware: true, uninspected: false, mtu_over: [] };
@@ -338,6 +341,10 @@ check('on but not running: the card bad, the line and the last error',
        out['not_running']['quiet'].get('ft-error')),
       (['bad', 'Intrusion Detection', 'IPS mode', 'Suricata is not running'], True,
        'Its last error: opening devname netmap:igc1/R failed: Invalid argument'))
+check("a value as OPNsense's API escapes it, made plain in a line's text: an interface's name, the last error",
+      (out['escaped']['quiet'].get('ft-mtu'), out['escaped']['quiet'].get('ft-error')),
+      (['IPS mode (Netmap) does not start on LAN & Wi-Fi: its MTU, 9000, is above what netmap carries there, 2048. '
+        'Suricata does not run, and traffic passes uninspected.'], 'Its last error: pf -> netmap:igc1 & more'))
 check('an interface over what netmap carries: named, with its MTU and what netmap carries',
       out['mtu']['quiet'].get('ft-mtu'), ['IPS mode (Netmap) does not start on LAN: its MTU, 9000, is above what netmap '
                                          'carries there, 2048. Suricata does not run, and traffic passes uninspected.'])

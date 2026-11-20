@@ -108,13 +108,14 @@
             return type_text[id] ? type_text[id].name : id;
         }
 
-        /* a text of lang._() with each %s given its value in turn, for .text(); a value is put in as it is, never
-           read as a replacement pattern */
+        /* a text of lang._() with each %s given its value in turn, for .text(); a value is made plain as the
+           template is - OPNsense's API escapes its answer whole (Response.php) - and put in as it is, never read
+           as a replacement pattern */
         function fill(template, values) {
             let out = plain(template);
             $.each(values, function (i, value) {
                 out = out.replace('%s', function () {
-                    return String(value);
+                    return String(plain(value));
                 });
             });
             return out;
