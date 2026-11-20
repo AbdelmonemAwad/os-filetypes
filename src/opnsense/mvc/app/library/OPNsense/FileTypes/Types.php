@@ -29,7 +29,8 @@ class Types
             $data = $text !== false ? json_decode($text, true) : null;
             self::$loaded = [];
             foreach ((is_array($data) && is_array($data['types'] ?? null)) ? $data['types'] : [] as $type) {
-                if (is_array($type) && is_string($type['id'] ?? null) && preg_match('/^[a-z]{2,20}$/', $type['id'])) {
+                /* the id whole: D, or $ would let a newline at its end through, as common.py's fullmatch() refuses */
+                if (is_array($type) && is_string($type['id'] ?? null) && preg_match('/^[a-z]{2,20}$/D', $type['id'])) {
                     $type['magic'] = is_array($type['magic'] ?? null) ? $type['magic'] : [];
                     $type['extensions'] = is_array($type['extensions'] ?? null) ? $type['extensions'] : [];
                     self::$loaded[] = $type;

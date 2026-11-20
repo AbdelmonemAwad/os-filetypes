@@ -103,8 +103,25 @@ for name, change in (
         ('two types of one id', lambda d: d['types'][1].update(id='programs')),
         ('a block that is not 1000', lambda d: d.update(last=1718999)),
         ('a protocol other than http', lambda d: d.update(protocol='tcp')),
-        ('a type without extensions', lambda d: d['types'][0].update(extensions=[]))):
+        ('a type without extensions', lambda d: d['types'][0].update(extensions=[])),
+        ('a text ending in a newline', lambda d: d['types'][0]['magic'][0].update(text='PE32\n')),
+        ('an extension ending in a newline', lambda d: d['types'][0]['extensions'][0].update(ext='exe\n')),
+        ('a name ending in a newline', lambda d: d['types'][0].update(name='Windows programs\n')),
+        ('an id ending in a newline', lambda d: d['types'][0].update(id='programs\n')),
+        ('a rev that is not a number', lambda d: d['types'][0]['magic'][0].update(rev='1; x')),
+        ('a rev of 0', lambda d: d['types'][0]['extensions'][0].update(rev=0)),
+        ('a rev that is true', lambda d: d['types'][0]['extensions'][0].update(rev=True)),
+        ('a sid that is true', lambda d: d['types'][0]['extensions'][0].update(sid=True))):
     check('types.json refused: %s' % name, refused(change), True)
+data = json.loads(open(common.TYPES, encoding='utf-8').read())
+data['types'][5]['magic'][0]['rev'] = 2
+path = os.path.join(box.tmp, 'types-rev.json')
+with open(path, 'w', encoding='utf-8') as handle:
+    json.dump(data, handle)
+check('a rev given, a whole number: taken, and written in its rule',
+      make_rules.build({'enabled': True, 'types': {t: {'action': 'log' if t == 'pdf' else 'allow', 'magic': True,
+                                                        'extension': False} for t in types}},
+                       common.load_types(path))[0]['line'].endswith('sid:1717501; rev:2;)'), True)
 
 
 # --- the rules each setting makes -------------------------------------------------------------------------------

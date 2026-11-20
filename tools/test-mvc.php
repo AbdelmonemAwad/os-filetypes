@@ -316,6 +316,16 @@ namespace {
     FileTypes::$rows = [];
     check((new SettingsController())->searchTypesAction()['rows'] === [] && Types::get('pdf') === null,
         'types.json not there: no type, none invented');
+    /* an id with a newline at its end: not a type - its pattern matched whole (D), as common.py's fullmatch() */
+    $odd = tempnam(sys_get_temp_dir(), 'ft-types');
+    file_put_contents($odd, json_encode(['types' => [
+        ['id' => "pdf\n", 'name' => 'x', 'magic' => [], 'extensions' => []],
+        ['id' => 'office', 'name' => 'y', 'magic' => [], 'extensions' => []]]]));
+    Types::$path = $odd;
+    Types::forget();
+    check(array_column(Types::all(), 'id') === ['office'] && Types::get("pdf\n") === null,
+        'an id ending in a newline: not a type, the others kept');
+    unlink($odd);
     Types::$path = $root . '/src/opnsense/scripts/filetypes/types.json';
     Types::forget();
 

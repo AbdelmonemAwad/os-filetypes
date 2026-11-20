@@ -58,10 +58,11 @@ RULE_ACTION = {'log': 'alert', 'block': 'drop'}
 IPS_MODES = ('netmap', 'divert')
 
 # what may go into a rule unescaped (Suricata 8.0.8, rules/meta.rst: ; \ and " are escaped in a msg) and what
-# OPNsense's rule cache reads back whole (core 26.7.9, lib/rulecache.py, list_rules(): the options split at ;)
-SAFE_TEXT = re.compile(r'^[A-Za-z0-9 +.,()/:-]{1,80}$')
-SAFE_EXT = re.compile(r'^[a-z0-9]{1,10}$')
-SAFE_ID = re.compile(r'^[a-z]{2,20}$')
+# OPNsense's rule cache reads back whole (core 26.7.9, lib/rulecache.py, list_rules(): the options split at ;) -
+# each matched whole, with fullmatch(): `$` would let a newline at the end through, and a rule broken over lines
+SAFE_TEXT = re.compile(r'[A-Za-z0-9 +.,()/:-]{1,80}')
+SAFE_EXT = re.compile(r'[a-z0-9]{1,10}')
+SAFE_ID = re.compile(r'[a-z]{2,20}')
 
 
 def log(message):
@@ -146,8 +147,9 @@ def ids_settings(root):
 
 def load_types(path=None):
     """types.json, checked: every type an id, a name and a note; each text libmagic names it by, each extension and
-    each signature id of the form a rule takes whole; every sid once, inside the plugin's block of 1000. A file
-    that does not pass raises ValueError, and no rule is written from it."""
+    each signature id of the form a rule takes whole; every sid once, inside the plugin's block of 1000; a rule's
+    revision, where one is given, a whole number from 1. A file that does not pass raises ValueError, and no rule is
+    written from it."""
     with open(path or TYPES, encoding='utf-8') as handle:
         data = json.load(handle)
     if not isinstance(data, dict) or not isinstance(data.get('types'), list) or not data['types']:
@@ -159,27 +161,30 @@ def load_types(path=None):
         raise ValueError('types.json: the protocol is not http')
     seen_ids, seen_sids = set(), set()
     for kind in data['types']:
-        if not isinstance(kind, dict) or not SAFE_ID.match(str(kind.get('id', ''))) or kind['id'] in seen_ids:
+        if not isinstance(kind, dict) or not SAFE_ID.fullmatch(str(kind.get('id', ''))) or kind['id'] in seen_ids:
             raise ValueError('types.json: a type without an id of its own')
         seen_ids.add(kind['id'])
         for key in ('name', 'note'):
             if not isinstance(kind.get(key), str) or not kind[key].strip():
                 raise ValueError('types.json: %s has no %s' % (kind['id'], key))
-        if not SAFE_TEXT.match(kind['name']):
+        if not SAFE_TEXT.fullmatch(kind['name']):
             raise ValueError('types.json: the name of %s cannot go into a rule' % kind['id'])
         if not isinstance(kind.get('magic'), list) or not isinstance(kind.get('extensions'), list) or \
                 not kind['extensions']:
             raise ValueError('types.json: %s has no extensions' % kind['id'])
         for entry in kind['magic'] + kind['extensions']:
             sid = entry.get('sid') if isinstance(entry, dict) else None
-            if not isinstance(sid, int) or not first <= sid <= last or sid in seen_sids:
+            if not isinstance(sid, int) or isinstance(sid, bool) or not first <= sid <= last or sid in seen_sids:
                 raise ValueError('types.json: %s has a signature id outside the block or taken twice' % kind['id'])
             seen_sids.add(sid)
+            rev = entry.get('rev', 1)
+            if not isinstance(rev, int) or isinstance(rev, bool) or rev < 1:
+                raise ValueError('types.json: %s has a revision that is not a whole number from 1' % kind['id'])
         for entry in kind['magic']:
-            if not SAFE_TEXT.match(str(entry.get('text', ''))):
+            if not SAFE_TEXT.fullmatch(str(entry.get('text', ''))):
                 raise ValueError('types.json: a text of %s cannot go into a rule' % kind['id'])
         for entry in kind['extensions']:
-            if not SAFE_EXT.match(str(entry.get('ext', ''))):
+            if not SAFE_EXT.fullmatch(str(entry.get('ext', ''))):
                 raise ValueError('types.json: an extension of %s cannot go into a rule' % kind['id'])
     return data
 
