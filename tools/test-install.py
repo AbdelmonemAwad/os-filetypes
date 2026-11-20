@@ -343,5 +343,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-deinstall.sh, only the installed copy left: the reload run all the same, the copy gone',
           (box.called(), box.there([INSTALLED])), (['service configd restart'] + FALLBACK, []))
 
+descr = ' '.join(open(os.path.join(ROOT, 'pkg-descr'), encoding='utf-8').read().split())
+check('pkg-descr: the rules written for HTTP, a file in HTTPS or QUIC not seen, Block in IPS mode only, off by default',
+      [s in descr for s in ('The rules are written for HTTP.', 'a file in HTTPS or QUIC is not seen',
+                            'Block drops a file in IPS mode only', 'Off by default.')], [True] * 4)
+
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

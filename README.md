@@ -98,7 +98,9 @@ download is - and an extension matches the end of that name. So:
   Suricata inspects no more of a stream, on a plain OPNsense too (measured below: none of thirteen files
   behind a 2 MiB one in one HTTP/1.1 connection).
 - **any protocol but HTTP** - the rules are written for HTTP, the form the lab measured. Suricata finds
-  files in SMTP, FTP, SMB and NFS too; their rules are not written yet.
+  files in SMTP, FTP, SMB and NFS too; their rules are not written yet. HTTP/2 in cleartext is HTTP to
+  Suricata 8 - a rule's `http` covers HTTP/1 and HTTP/2 - so these rules reach it too; not measured yet, and
+  rare, as browsers send HTTP/2 inside TLS.
 - **tell the client** - a blocked download stops before its file arrives and hangs until the client gives
   up; no reset is sent (measured below).
 - **block in IDS mode** - IDS mode listens; a type set to Block is logged there, and the page says so.
