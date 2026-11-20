@@ -47,7 +47,7 @@ THE LAST RELOAD is kept with two marks of Suricata's log - before configctl, and
 installed - and carried to each later Apply that asks none (apply.json's last_reload). What became of it is read
 in the log after them (outcome()), so a reload that ended after the wait is not asked again, nor one under way,
 and status.py says the same of it. A reload asked while Suricata starts is lost: Suricata 8.0.8 ignores and blocks
-its signal from the start of its main() until it has started (suricata.c: SuricataInit(), then
+its signal from the start of its main() until it has started (suricata.c: InitGlobal(), then
 PostRunStartedDetectSetup() after "Engine started"), and FreeBSD discards an ignored signal. So where Suricata
 starts after the first mark and no reload follows, the reload is asked again once it has started - by the follower,
 which the Apply starts in configd's background when its own wait ends before then, and else by the next Apply. A
