@@ -1,0 +1,220 @@
+#!/usr/local/bin/python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+"""What the File Types page shows above its tabs and in its Types grid, as things stand: one JSON object.
+
+    status.py
+
+- **the Intrusion Detection**: on or off, IDS or IPS mode, the interfaces it is given (config.xml); whether
+  Suricata runs (`configctl ids status`), and where it should and does not, the last error of its log.
+- **the appliance** (settled point 5), where os-xgs-npu is installed: its own answer, `configctl xgs status`'s
+  intrusion_detection - whether Suricata sees each connection's start only ("uninspected": the coprocessor takes a
+  connection after its first packets, in IDS mode, or in IPS mode without Inspect, then hardware), and the ports
+  inspected in IPS mode through netmap at an MTU their netmap adapter cannot carry ("mtu_over"). Block is offered
+  in IPS mode only, and not while uninspected. Without os-xgs-npu the same MTU check is made here from the
+  interfaces' MTU and netmap's buffer: the kernel refuses a netmap client on an interface whose MTU is above it,
+  and Suricata does not start - measured on an XGS 3300 port at MTU 9000 (2026-11-19, "netmap buf size (2048) <
+  device MTU (9000)"), the IDS page saying on all the while.
+- **the rules**: what the rules file holds now, by type; and as the Intrusion Detection has them installed
+  (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
+  changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the rule
+  cache (`configctl ids query rules`); and any rule of another file inside this plugin's signature ids.
+- **the last Apply**, as make_rules.py kept it; and **the matches** of today (matches.py --summary).
+
+Read only. Never fails its caller: one JSON answer, exit 0; what could not be read is said in it.
+"""
+
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common                                                            # noqa: E402
+import matches                                                           # noqa: E402
+
+XGS_TIMEOUT = 30        # seconds os-xgs-npu's status may take: it reads the drivers' counters
+RULES_TIMEOUT = 60      # seconds the rule cache's query may take: it builds the cache again where it is stale
+NETMAP_BUFFER = 2048    # netmap's buffer when the system does not say: FreeBSD's default
+SHOWN = {'alert': 'log', 'drop': 'block', 'off': 'off'}
+
+
+def sysctl_int(name):
+    status, out = common.run(['/sbin/sysctl', '-n', name], 5)
+    try:
+        return int(out.split()[0]) if status == 0 else None
+    except (ValueError, IndexError, AttributeError):
+        return None
+
+
+def netmap_buffer():
+    """netmap's buffer: the one in use once a netmap client has opened, else the one asked for (as os-xgs-npu's
+    ids_mtu.py reads it)."""
+    for name in ('dev.netmap.buf_curr_size', 'dev.netmap.buf_size'):
+        value = sysctl_int(name)
+        if value:
+            return value
+    return NETMAP_BUFFER
+
+
+def mtu_of(device):
+    if not device:
+        return None
+    status, out = common.run(['/sbin/ifconfig', device], 5)
+    m = re.search(r'\bmtu (\d+)', out) if status == 0 else None
+    return int(m.group(1)) if m else None
+
+
+def own_mtu_over(ids, mtu=mtu_of, buffer=netmap_buffer):
+    """Without os-xgs-npu: in IPS mode through netmap, each interface given to it whose MTU is above netmap's buffer."""
+    if not ids['enabled'] or ids['capture'] != 'netmap':
+        return []
+    size, over = None, []
+    for interface in ids['interfaces']:
+        found = mtu(interface['device'])
+        if found is None:
+            continue
+        size = buffer() if size is None else size
+        if found > size:
+            over.append({'interface': interface['name'], 'device': interface['device'], 'mtu': found, 'carries': size})
+    return over
+
+
+def xgs_status():
+    """os-xgs-npu's own answer about the Intrusion Detection, or {'read': False, 'why'}."""
+    data, why = common.configctl_json(['xgs', 'status'], XGS_TIMEOUT)
+    found = data.get('intrusion_detection') if data is not None else None
+    if not isinstance(found, dict):
+        return {'read': False, 'why': why or 'no intrusion_detection in its answer'}
+    over = []
+    for port in found.get('mtu_over') if isinstance(found.get('mtu_over'), list) else []:
+        if isinstance(port, dict):
+            over.append({key: port.get(key) for key in ('interface', 'device', 'mtu', 'carries', 'adapter')})
+    return {'read': True, 'on': found.get('on') is True, 'inspect_then_hardware': found.get('inspect_then_hardware') is True,
+            'uninspected': found.get('uninspected') is True, 'offloading': found.get('offloading') is True,
+            'mtu_over': over}
+
+
+def last_error():
+    """The last error Suricata's log has, as it said it, or None."""
+    tail = common.log_tail()
+    if not tail:
+        return None
+    errors = [line for line in tail.splitlines() if '<Error>' in line or ' Error: ' in line]
+    return common.message_of(errors[-1]) if errors else None
+
+
+def file_rules(catalogue):
+    """What the rules file holds: {'file', 'count', 'types': {type: 'log' or 'block'}, 'sids': {sid: action}}."""
+    found = common.rules_in(common.RULES)
+    names = common.by_sid(catalogue)
+    types = {}
+    for sid, action in (found or {}).items():
+        if sid in names:
+            types.setdefault(names[sid][0], SHOWN.get(action, action))
+    return {'file': found is not None, 'count': len(found or {}), 'types': types, 'sids': found or {}}
+
+
+def rule_cache(catalogue):
+    """The Intrusion Detection's rule cache for the plugin's block (`configctl ids query rules`, core 26.7.9's
+    queryInstalledRules.py): ({sid: the policy that changed the rule, '' where none, 'Rules' for the owner's own
+    change there}, [every rule of another file inside the block], None) - or (None, [], why)."""
+    data, why = common.configctl_json(['ids', 'query', 'rules', '0', '0', 'sid/%d*' % (catalogue['first'] // 1000),
+                                       'sid'], RULES_TIMEOUT)
+    if data is None or not isinstance(data.get('rows'), list):
+        return None, [], why or 'no rows in the answer'
+    policies, collisions = {}, []
+    for row in data['rows']:
+        if not isinstance(row, dict):
+            continue
+        try:
+            sid = int(row.get('sid'))
+        except (TypeError, ValueError):
+            continue
+        if not catalogue['first'] <= sid <= catalogue['last']:
+            continue
+        source = str(row.get('source') or '')
+        if source != common.FILENAME:
+            collisions.append({'sid': sid, 'source': source[:120]})
+            continue
+        policy = row.get('matched_policy')
+        policies[sid] = 'Rules' if policy == '__manual__' else str(policy or '')[:120]
+    return policies, collisions, None
+
+
+def effective(catalogue, written):
+    """The rules as the Intrusion Detection has them installed (settled point 8): its copy of the file in
+    opnsense.rules/, which installRules.py writes with the policies and the owner's changes in Rules applied and
+    Suricata loads - each rule's action there, or off where it is commented out - and from the rule cache the policy
+    that made a rule differ. Per type {'want', 'rules', 'in_force': {action: count}, 'changed', 'policies',
+    'missing'}; and every rule of another file inside the block ('collisions')."""
+    installed = common.rules_in(common.INSTALLED)
+    policies, collisions, why = rule_cache(catalogue)
+    names = common.by_sid(catalogue)
+    types = {}
+    for sid, action in sorted(written.items()):
+        if sid not in names:
+            continue
+        want = SHOWN.get(action, action)
+        entry = types.setdefault(names[sid][0], {'want': want, 'rules': 0, 'in_force': {}, 'changed': 0,
+                                                 'policies': [], 'missing': 0})
+        entry['rules'] += 1
+        now = (installed or {}).get(sid)
+        if now is None:
+            entry['missing'] += 1
+            continue
+        now = SHOWN.get(now, now)
+        entry['in_force'][now] = entry['in_force'].get(now, 0) + 1
+        if now != want:
+            entry['changed'] += 1
+            policy = (policies or {}).get(sid, '')
+            if policy and policy not in entry['policies']:
+                entry['policies'].append(policy)
+    out = {'installed': installed is not None, 'types': types,
+           'changed': sum(t['changed'] for t in types.values()), 'missing': sum(t['missing'] for t in types.values()),
+           'cache': policies is not None}
+    if why:
+        out['why'] = why
+    return out, collisions
+
+
+def main():
+    out = {}
+    try:
+        catalogue = common.load_types()
+        root = common.read_config()
+        conf = common.settings(root, catalogue)
+        ids = common.ids_settings(root)
+        out.update(enabled=conf['enabled'], first=catalogue['first'], last=catalogue['last'],
+                   project=os.path.exists(common.XGS_STATUS))
+        ids_out = {key: ids[key] for key in ('enabled', 'mode', 'capture')}
+        ids_out['interfaces'] = [i['name'] for i in ids['interfaces']]
+        ids_out['running'] = common.suricata_running() if ids['enabled'] else False
+        ids_out['last_error'] = last_error() if ids['enabled'] and ids_out['running'] is False else None
+        out['ids'] = ids_out
+        out['xgs'] = xgs_status() if out['project'] else None
+        if out['xgs'] is not None:
+            out['mtu_over'] = out['xgs']['mtu_over'] if out['xgs']['read'] else []
+        else:
+            out['mtu_over'] = own_mtu_over(ids)
+        uninspected = bool(out['xgs'] and out['xgs']['read'] and out['xgs']['uninspected'])
+        out['block_possible'] = ids['mode'] == 'ips' and not uninspected
+        written = file_rules(catalogue)
+        out['rules'] = {key: written[key] for key in ('file', 'count', 'types')}
+        if ids['enabled'] and written['file']:
+            out['effective'], out['collisions'] = effective(catalogue, written['sids'])
+        else:
+            out['effective'], out['collisions'] = None, []
+        out['last_apply'] = common.read_json('apply.json')
+        summary = matches.read(catalogue)
+        today, blocked = matches.counts(summary['rows'])
+        out['matches'] = {'read': summary['read'], 'today': today, 'blocked_today': blocked, 'more': summary['more']}
+        out['status'] = 'ok'
+    except Exception as exc:         # never fail the caller: configd, the page
+        out.update(status='failed', error='%s: %s' % (type(exc).__name__, exc))
+    print(json.dumps(out, sort_keys=True))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
