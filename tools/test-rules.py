@@ -513,6 +513,24 @@ check('--remove, nothing there: nothing asked', (got['reload'], box.asked()),
 box.write('INSTALLED_LIST', '%YAML 1.1\n---\nrule-files:\n - ' + common.FILENAME + '\n')
 status, got = applied(['--remove'])
 check('--remove, only installed_rules.yaml naming it: reloaded', got['reload']['why'], 'removed')
+box.write('INSTALLED', 'alert http any any -> any any (msg:"x"; fileext:"exe"; sid:1717011; rev:1;)\n')
+box.reload_log = ['<Notice> -- Threads created -> W: 4 FM: 1 FR: 1   Engine started.']
+status, got = applied(['--remove'])
+check('--remove while Suricata starts, the reload lost to the start: asked once more at once (no follower: it goes '
+      'with the plugin)', (got['reload']['loaded']['state'], got['again']['why'], box.asked().count('ids reload'),
+                           '-d filetypes follow' in box.asked()), ('restarted', 'removed, after a start', 2, False))
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+
+# --- two at once: an Apply, the follower and the removal each take the lock ------------------------------------
+if common.fcntl is not None:
+    with common.Lock():
+        with open(os.path.join(common.STATE, 'lock'), 'a') as other:
+            try:
+                common.fcntl.flock(other.fileno(), common.fcntl.LOCK_EX | common.fcntl.LOCK_NB)
+                held = False
+            except OSError:
+                held = True
+    check('the lock: held whole while an Apply runs, so a second one waits', held, True)
 
 # --- Suricata's log as OPNsense keeps it: day files, latest.log a link moved hourly -----------------------------
 

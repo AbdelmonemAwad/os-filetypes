@@ -422,6 +422,10 @@ def remove():
         except (OSError, SyntaxError):          # SyntaxError: ElementTree's ParseError
             pass
         answer['reload'] = reload_ids('removed', kept=kept) if there else {'asked': False, 'why': 'nothing installed'}
+        # lost to a Suricata start that may have read the file before it went: asked once more now - the follower
+        # goes with the plugin
+        if (answer['reload'].get('loaded') or {}).get('state') == 'restarted':
+            answer['again'] = reload_ids('removed, after a start', kept=kept)
     if there:
         common.log('rules taken out: File Types is being removed')
     return answer
