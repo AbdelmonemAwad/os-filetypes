@@ -16,7 +16,8 @@
   interfaces' MTU and netmap's buffer: the kernel refuses a netmap client on an interface whose MTU is above it,
   and Suricata does not start - measured on an XGS 3300 port at MTU 9000 (2026-11-19, "netmap buf size (2048) <
   device MTU (9000)"), the IDS page saying on all the while.
-- **the rules**: what the rules file holds now, by type; and as the Intrusion Detection has them installed
+- **the rules**: what the rules file holds now, by type and kind of match; the types whose saved settings make
+  other rules than it holds - saved and not applied yet; and as the Intrusion Detection has them installed
   (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
   changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the rule
   cache (`configctl ids query rules`); the rules Suricata refused when it last loaded them - a reload or a start -
@@ -120,14 +121,27 @@ def reload_view(record):
 
 
 def file_rules(catalogue):
-    """What the rules file holds: {'file', 'count', 'types': {type: 'log' or 'block'}, 'sids': {sid: action}}."""
+    """What the rules file holds: {'file', 'count', 'types': {type: 'log' or 'block'}, 'kinds': {type: {'content': n,
+    'extension': n}}, 'sids': {sid: action}}."""
     found = common.rules_in(common.RULES)
     names = common.by_sid(catalogue)
-    types = {}
-    for sid, action in (found or {}).items():
+    types, kinds = {}, {}
+    for sid, action in sorted((found or {}).items()):
         if sid in names:
             types.setdefault(names[sid][0], SHOWN.get(action, action))
-    return {'file': found is not None, 'count': len(found or {}), 'types': types, 'sids': found or {}}
+            counted = kinds.setdefault(names[sid][0], {'content': 0, 'extension': 0})
+            counted[names[sid][1]] += 1
+    return {'file': found is not None, 'count': len(found or {}), 'types': types, 'kinds': kinds, 'sids': found or {}}
+
+
+def pending(conf, catalogue, written):
+    """The types whose saved settings make other rules than the file holds, by sid and action (make_rules.build()):
+    a change saved and not applied yet - the action, By content or By extension - type by type, in the catalogue's
+    order."""
+    wanted = {r['sid']: r['action'] for r in make_rules.build(conf, catalogue)}
+    names = common.by_sid(catalogue)
+    differ = {names[sid][0] for sid in set(wanted) | set(written) if sid in names and wanted.get(sid) != written.get(sid)}
+    return [kind['id'] for kind in catalogue['types'] if kind['id'] in differ]
 
 
 def rule_cache(catalogue):
@@ -235,7 +249,8 @@ def main():
         uninspected = bool(out['xgs'] and out['xgs']['read'] and out['xgs']['uninspected'])
         out['block_possible'] = ids['mode'] == 'ips' and not uninspected
         written = file_rules(catalogue)
-        out['rules'] = {key: written[key] for key in ('file', 'count', 'types')}
+        out['rules'] = {key: written[key] for key in ('file', 'count', 'types', 'kinds')}
+        out['pending'] = pending(conf, catalogue, written['sids'])
         out['last_apply'] = common.read_json('apply.json')
         record = (out['last_apply'] or {}).get('last_reload')
         if ids['enabled'] and written['file']:

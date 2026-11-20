@@ -122,7 +122,7 @@ function cards() {
     });
 }
 const QUIET = ['ft-off', 'ft-ids-off', 'ft-ids-mode', 'ft-not-running', 'ft-error', 'ft-mtu', 'ft-uninspected',
-    'ft-xgs-unread', 'ft-alone', 'ft-block', 'ft-changed', 'ft-missing', 'ft-collision', 'ft-refused', 'ft-loading',
+    'ft-xgs-unread', 'ft-alone', 'ft-block', 'ft-pending', 'ft-changed', 'ft-missing', 'ft-collision', 'ft-refused', 'ft-loading',
     'ft-starting', 'ft-unloaded', 'ft-failed', 'ft-not-kept', 'ft-matches-unread'];
 function quiet() {
     const out = {};
@@ -145,7 +145,8 @@ const copy = function (o) { return JSON.parse(JSON.stringify(o)); };
 const base = { status: 'ok', enabled: true, project: false, first: 1717000, last: 1717999, block_possible: true,
     ids: { enabled: true, mode: 'ips', capture: 'netmap', interfaces: ['LAN', 'WAN'], running: true, last_error: null },
     xgs: null, mtu_over: [], collisions: [], refused: [],
-    rules: { file: true, count: 9, types: { programs: 'block', pdf: 'log' } },
+    rules: { file: true, count: 9, types: { programs: 'block', pdf: 'log' },
+             kinds: { programs: { content: 1, extension: 2 }, pdf: { content: 1, extension: 1 } } }, pending: [],
     effective: { installed: true, cache: true, changed: 0, missing: 0, refused: 0, types: {
         programs: { want: 'block', rules: 7, in_force: { block: 7 }, changed: 0, policies: [], missing: 0, refused: 0 },
         pdf: { want: 'log', rules: 2, in_force: { log: 2 }, changed: 0, policies: [], missing: 0, refused: 0 } } },
@@ -178,6 +179,7 @@ out.starting = show(function (s) { s.reload.state = 'starting'; s.reload.loaded 
 out.restarted = show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
 out.pending = show(function (s) { s.reload.state = 'pending'; s.reload.loaded = false; });
 out.failed = show(function (s) { s.reload.state = 'failed'; s.reload.loaded = false; });
+out.pending_types = show(function (s) { s.pending = ['archives', 'office']; });
 out.not_kept = show(function (s) { s.reload = { state: 'unknown', loaded: true, kept: false }; });
 out.loading_stopped = show(function (s) { s.reload.state = 'loading'; s.reload.loaded = false; s.ids.running = false; });
 out.matches_unread = show(function (s) { s.matches = { read: false, today: 0, blocked_today: 0, more: false }; });
@@ -211,6 +213,11 @@ show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
 out.types.force_unloaded = tf.force({}, programs);
 show(function (s) { s.ids.running = false; });
 out.types.force_stopped = tf.force({}, programs);
+show(function () {});
+out.types.force_magic_off = tf.force({}, Object.assign({}, programs, { magic: '0' }));
+out.types.force_ext_off = tf.force({}, Object.assign({}, programs, { extension: '0' }));
+show(function (s) { s.rules.kinds.programs = { content: 0, extension: 2 }; });
+out.types.force_magic_on = tf.force({}, programs);
 show(function (s) { s.refused = [{ sid: 1717001, said: 'x' }]; s.effective.refused = 1; s.effective.types.programs.refused = 1; });
 out.types.force_refused = tf.force({}, programs);
 
@@ -223,6 +230,10 @@ out.dialog_no = [elements['type.action'].found.slice(-1)[0].sel, elements['type.
 show(function () {});
 handlers['DialogType shown.bs.modal']();
 out.dialog_yes = elements['type.action'].found.slice(-1)[0].props.disabled;
+answers[STATUS] = Object.assign(copy(base), { pending: ['pdf'] });
+calls.length = 0;
+handlers['DialogType hidden.bs.modal']();
+out.dialog_closed = { calls: calls.slice(), pending: elements['ft-pending'].shown, text: elements['ft-pending'].txt };
 
 /* the Matches grid's formatters: what the API hands over, escaped as it escapes it (< > & only) */
 const mf = mg.options.formatters;
@@ -374,6 +385,15 @@ check('In force: as set; Allow; set and not applied; changed by a policy; not in
        '<span class="text-danger">Suricata is not running</span>'])
 check('In force: rules of the type Suricata refused - counted, never "as set"', t['force_refused'],
       '<span class="text-danger">1 refused by Suricata</span>')
+check('In force: By content or By extension saved and not applied - turned off with their rules still in the file, '
+      'or on with none there - not applied yet, never "as set"', [t['force_magic_off'], t['force_ext_off'],
+                                                                   t['force_magic_on']],
+      ['<span class="text-warning">not applied yet</span>'] * 3)
+check('the types waiting for Apply named in a line', out['pending_types']['quiet'].get('ft-pending'),
+      'Saved and not applied yet: Archives, Office 2007+ documents. Apply writes them.')
+check('the dialog closed: the status read again, the line there at once',
+      out['dialog_closed'], {'calls': ['GET /api/filetypes/service/status'], 'pending': True,
+                             'text': 'Saved and not applied yet: PDF documents. Apply writes them.'})
 check('the dialog where Block cannot block: its option disabled, the select refreshed',
       out['dialog_no'], ['option[value="block"]', True, ['selectpicker type.action refresh']])
 check('the dialog where it can: its option enabled', out['dialog_yes'], False)

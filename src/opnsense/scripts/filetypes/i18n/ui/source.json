@@ -59,6 +59,7 @@
  "Rules of the file not in the Intrusion Detection's installed rules yet: %s. Apply installs them.",
  "Rules that do other than their type says, by the Intrusion Detection's policies or its changes in Rules: %s - the Types tab shows which.",
  "Rules written: %s.",
+ "Saved and not applied yet: %s. Apply writes them.",
  "Scripts",
  "Services: Intrusion Detection: File Types",
  "Settings",

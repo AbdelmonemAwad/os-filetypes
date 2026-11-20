@@ -213,6 +213,9 @@
             $('#ft-xgs-unread').toggle(!!(xgs && !xgs.read));
             $('#ft-alone').toggle(!status.project);
             $('#ft-block').toggle(on && !!blocked_types().length && !!status.block_possible);
+            const waiting = status.pending || [];
+            $('#ft-pending').text(waiting.length ? fill("{{ lang._('Saved and not applied yet: %s. Apply writes them.') }}",
+                [$.map(waiting, name).join(', ')]) : '').toggle(on && !!waiting.length);
             $('#ft-changed').text(eff && eff.changed ? fill("{{ lang._('Rules that do other than their type says, by the Intrusion Detection\'s policies or its changes in Rules: %s - the Types tab shows which.') }}",
                 [eff.changed]) : '').toggle(on && !!ids.enabled && !!(eff && eff.changed));
             $('#ft-missing').text(eff && eff.missing ? fill("{{ lang._('Rules of the file not in the Intrusion Detection\'s installed rules yet: %s. Apply installs them.') }}",
@@ -348,11 +351,16 @@
                             return '<span class="text-muted">-</span>';
                         }
                         const written = (status.rules.types || {})[row.id];
-                        /* what make_rules.py writes for the row: nothing for Allow, nor with neither match on - By
-                           content counting only for a type with content to match */
-                        const wants = row.action !== 'allow' &&
-                            ((row.magic === '1' && (row.contents || []).length > 0) || row.extension === '1');
-                        if ((wants ? row.action : undefined) !== written) {
+                        const kinds = (status.rules.kinds || {})[row.id] || {'content': 0, 'extension': 0};
+                        /* what make_rules.py writes for the row as saved: nothing for Allow; a rule for each text
+                           with By content on, for each extension with By extension on - compared with the file
+                           kind by kind, so a match turned on or off and not applied is said too */
+                        const set = row.action !== 'allow';
+                        const contents = set && row.magic === '1' ? (row.contents || []).length : 0;
+                        const extensions = set && row.extension === '1' ? (row.extensions || []).length : 0;
+                        const wants = contents + extensions > 0;
+                        if ((wants ? row.action : undefined) !== written || contents !== kinds.content ||
+                                extensions !== kinds.extension) {
                             return '<span class="text-warning">' + "{{ lang._('not applied yet') }}" + '</span>';
                         }
                         if (!written) {
@@ -400,6 +408,13 @@
             const $action = $(document.getElementById('type.action'));
             $action.find('option[value="block"]').prop('disabled', !(status && status.block_possible));
             $action.selectpicker('refresh');
+        });
+        /* A type saved in the dialog waits for Apply: the cards and lines read again as the dialog closes, so the
+           line that says so is there at once (the grid reads its rows again by itself). */
+        $('#DialogType').on('hidden.bs.modal', function () {
+            ajaxGet('/api/filetypes/service/status', {}, function (data) {
+                draw(data);
+            });
         });
 
         /* The Matches grid: one row a file, the newest first. Its addresses and names are the network's; the API
@@ -469,6 +484,7 @@
     <span id="ft-xgs-unread" class="ft-state text-warning" style="display: none;">{{ lang._('os-xgs-npu\'s status could not be read: whether Suricata sees each connection past its first packets is not known.') }}</span>
     <span id="ft-alone" class="ft-state" style="display: none;">{{ lang._('Without os-xgs-npu: Suricata alone, on the interfaces Services: Intrusion Detection gives it.') }}</span>
     <span id="ft-block" class="ft-state" style="display: none;">{{ lang._('A blocked download stops before its file arrives, and the client waits until it gives up: it is not told.') }}</span>
+    <span id="ft-pending" class="ft-state text-warning" style="display: none;"></span>
     <span id="ft-changed" class="ft-state text-warning" style="display: none;"></span>
     <span id="ft-missing" class="ft-state text-warning" style="display: none;"></span>
     <span id="ft-collision" class="ft-state text-danger" style="display: none;"></span>

@@ -74,7 +74,10 @@ check('the Intrusion Detection: on, IPS through netmap, on LAN, Suricata running
        got['ids']['last_error']), (True, 'ips', 'netmap', ['LAN'], True, None))
 check('without os-xgs-npu: not asked, Block offered, no MTU over', (got['project'], got['xgs'], got['block_possible'],
       got['mtu_over'], 'xgs status' in box.asked()), (False, None, True, [], False))
-check('the rules file by type', got['rules'], {'file': True, 'count': 9, 'types': {'programs': 'block', 'pdf': 'log'}})
+check('the rules file by type and kind of match', got['rules'], {'file': True, 'count': 9, 'types': {
+    'programs': 'block', 'pdf': 'log'}, 'kinds': {'programs': {'content': 1, 'extension': 6}, 'pdf': {'content': 1,
+                                                                                                    'extension': 1}}})
+check('as applied: nothing waits for Apply', got['pending'], [])
 check('as installed: as written, nothing changed, nothing missing',
       (got['effective']['installed'], got['effective']['changed'], got['effective']['missing'], got['effective']['cache'],
        got['effective']['types']['programs']['in_force'], got['effective']['types']['pdf']['in_force']),
@@ -135,6 +138,23 @@ check('a load without it since: nothing refused', (got['refused'], got['effectiv
 box.log('<Notice> -- rule reload starting', REFUSE.replace('sid:1717001', 'sid:1717301'), '<Notice> -- rule reload complete')
 code, got = run()
 check('a refused rule the file no longer holds: not counted', got['refused'], [])
+
+# a change saved and not applied: By content or By extension, not only the action (the review's scenario)
+write_rules({'archives': ('log', '1', '1')})
+box.write('CONFIG', config(types={'archives': ('log', '0', '1')}))
+code, got = run()
+check('Archives logged both ways and applied, then By content off saved, no Apply: Archives waits for Apply, its five '
+      'content rules still in the file', (got['pending'], got['rules']['types'], got['rules']['count'],
+                                          got['rules']['kinds']['archives']),
+      (['archives'], {'archives': 'log'}, 11, {'content': 5, 'extension': 6}))
+write_rules({'archives': ('log', '0', '1')})
+box.write('CONFIG', config(types={'archives': ('log', '1', '1')}))
+code, got = run()
+check('By content on again, saved, no Apply: Archives waits, no content rule in the file',
+      (got['pending'], got['rules']['kinds']['archives']), (['archives'], {'content': 0, 'extension': 6}))
+box.write('CONFIG', config(types={'archives': ('log', '0', '1'), 'pdf': ('block', '1', '1')}))
+code, got = run()
+check('back as applied, and PDF set to Block, saved, no Apply: PDF alone waits', got['pending'], ['pdf'])
 write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '1')})
 box.answers[('ids', 'query', 'rules')] = cache_rows()
 
