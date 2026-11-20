@@ -21,5 +21,7 @@ with no backports.
 
 ## Worth knowing before you report
 
-- A class that lets one host starve the others, or that the page shows other than it is applied, is a problem - report it here.
+- A rule written other than the page sets it, a file of a type set to Block passing where the page says it is
+  blocked, the page showing other than what the Intrusion Detection has installed, or anything a connection
+  sent - a host, an address, a file's name - run as markup on the page, is a problem - report it here.
 - **Never send a configuration backup.** It holds keys and passwords.
