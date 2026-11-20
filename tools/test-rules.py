@@ -263,10 +263,17 @@ status, got = applied()
 check('Apply: a rule of this file Suricata refused said, another file\'s not',
       (got['reload']['loaded']['state'], len(got['reload']['loaded']['refused']),
        'at line 5' in got['reload']['loaded']['refused'][0]), ('complete', 1, True))
-box.reload_log = ['<Notice> -- rule reload starting', '<Error> -- initializing detection engine failed']
-box.write('CONFIG', config(types={'programs': ('log', '1', '0')}))
-status, got = applied()
-check('Apply: a reload that failed said', got['reload']['loaded']['state'], 'failed')
+# Suricata 8.0.8's own words for a reload that keeps the rules it had (detect-engine.c DetectEngineReload())
+for name, said, setting in (
+        ('its new detection engine not made', 'initializing detection engine context failed.', ('log', '1', '0')),
+        ('its YAML not read again', 'failed to load yaml /usr/local/etc/suricata/suricata.yaml', ('log', '0', '1')),
+        ('its YAML not set up', 'failed to properly setup yaml /usr/local/etc/suricata/suricata.yaml', ('block', '1', '0'))):
+    box.reload_log = ['<Notice> -- rule reload starting', '<Error> -- ' + said]
+    box.write('CONFIG', config(types={'programs': setting}))
+    slept.clear()
+    status, got = applied()
+    check('Apply: a reload that failed said, Suricata\'s own line - %s' % name,
+          (got['reload']['loaded']['state'], len(slept)), ('failed', 0))
 box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
 
 box.answers[('ids', 'status')] = 'suricata is not running.'

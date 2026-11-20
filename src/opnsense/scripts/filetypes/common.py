@@ -277,7 +277,9 @@ STARTING = 'This is Suricata version'
 STARTED = 'Engine started.'
 RELOAD = 'rule reload starting'
 RELOADED = 'rule reload complete'
-RELOAD_FAILED = ('initializing detection engine failed', 'failed to load yaml', 'failed to properly setup yaml')
+# DetectEngineReload()'s own errors, each of which keeps the rules Suricata had (detect-engine.c:4983, :4989,
+# :5024). A SigLoadSignatures() failure there returns with no line of the reload's own.
+RELOAD_FAILED = ('initializing detection engine context failed', 'failed to load yaml', 'failed to properly setup yaml')
 REFUSED = 'error parsing signature'
 LEVEL = re.compile(r'<(Error|Warning|Notice|Info|Config|Perf|Debug)>\s*--\s*(.*)$')
 
