@@ -1,0 +1,53 @@
+#!/bin/sh
+# Copyright (C) 2026 Abdelmonem Awad <eg2@live.com>. BSD 2-Clause License.
+#
+# Run by pkg(8) after the files of os-filetypes are in place, on install and on upgrade alike.
+# tools/make-package.sh inlines it into the package manifest. The first blocks and the registration
+# are what every OPNsense plugin runs; the chmod lines and syntax checks of install/install.sh are
+# not repeated, for the reasons os-netreport's post-install gives. No package is needed beside it:
+# Suricata, Python and PHP are OPNsense's own.
+
+if [ -f /usr/local/etc/rc.d/configd ]; then
+	/usr/local/etc/rc.d/configd restart
+fi
+
+install -d -o root -g wheel -m 0750 /var/db/os-filetypes
+
+if [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then
+	/usr/local/opnsense/mvc/script/run_migrations.php OPNsense/FileTypes
+fi
+
+if [ -x /usr/local/opnsense/scripts/firmware/register.php ]; then
+	/usr/local/opnsense/scripts/firmware/register.php install os-filetypes > /dev/null 2>&1 || true
+fi
+
+if [ -f /usr/local/etc/rc.configure_plugins ]; then
+	echo "Reloading plugin configuration"
+	/usr/local/etc/rc.configure_plugins POST_INSTALL
+fi
+
+# The page's place in the menu: the XGS section where os-xgs-npu is installed, Services: Intrusion
+# Detection where it is not. The menu file is not one of the package's files; place-menu.sh writes it
+# and says which it chose.
+WHERE=
+if [ -x /usr/local/opnsense/scripts/filetypes/place-menu.sh ]; then
+	WHERE=$(/usr/local/opnsense/scripts/filetypes/place-menu.sh) || WHERE=
+fi
+
+# The page as PHP compiled it, so an upgrade is shown at once; and the page's Apply, as install/install.sh
+# runs it: off by default, so a first install writes no rule; an upgrade with the plugin on writes the rules
+# again from the new types, and the Intrusion Detection's rules are reloaded where that changed them.
+find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_filetypes_*' -delete 2> /dev/null || true
+STATE=
+if [ -f /usr/local/sbin/configctl ]; then
+	STATE=" (off until it is turned on in Settings)"
+	if /usr/local/sbin/configctl filetypes apply 2> /dev/null | grep -q '"enabled": true'; then
+		STATE=" (on)"
+	fi
+fi
+
+case "${WHERE}" in
+xgs)	echo "File Types installed: the page is at XGS > File Types${STATE}" ;;
+own)	echo "File Types installed: the page is at Services > Intrusion Detection > File Types${STATE}" ;;
+*)	echo "File Types installed${STATE}; its menu file was not written: run /usr/local/opnsense/scripts/filetypes/place-menu.sh" ;;
+esac
