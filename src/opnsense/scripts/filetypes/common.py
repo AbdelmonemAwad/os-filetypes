@@ -282,6 +282,7 @@ RELOADED = 'rule reload complete'
 RELOAD_FAILED = ('initializing detection engine context failed', 'failed to load yaml', 'failed to properly setup yaml')
 REFUSED = 'error parsing signature'
 LEVEL = re.compile(r'<(Error|Warning|Notice|Info|Config|Perf|Debug)>\s*--\s*(.*)$')
+SID = re.compile(r'\bsid\s*:\s*(\d+)\s*;')
 
 
 def log_kept(root):
@@ -424,6 +425,41 @@ def events(text):
         elif level == 'Error':
             out.append(('error', what))
     return out
+
+
+def refused_sid(what):
+    """The sid of a rule Suricata refused, from the rule's text it quotes ("error parsing signature "<rule>" from
+    file ... at line N"), or None."""
+    m = SID.search(what)
+    return int(m.group(1)) if m else None
+
+
+def last_load(text):
+    """Suricata's last load of its rules in the text: the last reload complete or the last start started, whichever
+    came later - or a start begun after them and not started yet - with what it refused of this plugin's file:
+    {'how': 'reload', 'start' or 'starting', 'refused': {sid: what Suricata said}, 'whole': its beginning in the
+    text}; None where the text holds no load."""
+    found = events(text)
+    end = next((i for i in range(len(found) - 1, -1, -1) if found[i][0] in ('reloaded', 'started', 'start')), None)
+    if end is None:
+        return None
+    kind = found[end][0]
+    begin = end if kind == 'start' else None
+    if kind != 'start':
+        opening = 'reload' if kind == 'reloaded' else 'start'
+        for i in range(end - 1, -1, -1):
+            if found[i][0] == opening:
+                begin = i
+                break
+            if found[i][0] in ('reloaded', 'started'):
+                break
+    refused = {}
+    for k, what in found[(begin if begin is not None else 0):(len(found) if kind == 'start' else end)]:
+        sid = refused_sid(what) if k == 'refused' else None
+        if sid is not None:
+            refused[sid] = what[:300]
+    return {'how': {'reloaded': 'reload', 'started': 'start', 'start': 'starting'}[kind], 'refused': refused,
+            'whole': begin is not None}
 
 
 def last_error(text):

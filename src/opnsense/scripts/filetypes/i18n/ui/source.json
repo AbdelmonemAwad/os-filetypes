@@ -1,5 +1,6 @@
 [
  "%s blocked",
+ "%s refused by Suricata",
  "A blocked download stops before its file arrives, and the client waits until it gives up: it is not told.",
  "Action",
  "Allow",
@@ -76,7 +77,7 @@
  "Suricata loaded them in %s s.",
  "Suricata on %s",
  "Suricata refused %s of them.",
- "Suricata refused %s of these rules at the last Apply; its log says why: Services: Intrusion Detection: Log File.",
+ "Suricata refused %s of these rules when it last loaded them; its log says why: Services: Intrusion Detection: Log File.",
  "Suricata reloaded its rules without them in %s s.",
  "Suricata started while the reload was asked for, so it is asked again.",
  "Suricata was starting: it loads the rules as it starts.",

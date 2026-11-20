@@ -19,7 +19,8 @@
 - **the rules**: what the rules file holds now, by type; and as the Intrusion Detection has them installed
   (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
   changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the rule
-  cache (`configctl ids query rules`); and any rule of another file inside this plugin's signature ids.
+  cache (`configctl ids query rules`); the rules Suricata refused when it last loaded them - a reload or a start -
+  from its log, by type; and any rule of another file inside this plugin's signature ids.
 - **the last Apply**, as make_rules.py kept it, and **the last reload asked** read in Suricata's log now
   (make_rules.outcome()): loaded, under way, starting, lost to a start, failed - so a line of the page clears itself
   once Suricata has the rules, and In force says "not loaded yet" until then; and **the matches** of today
@@ -156,23 +157,43 @@ def rule_cache(catalogue):
     return policies, collisions, None
 
 
-def effective(catalogue, written):
+def refusals(written, record):
+    """The rules of the file Suricata refused when it last loaded its rules, as [{'sid', 'said'}]: the last load in
+    its log - a reload complete, or a start, the Intrusion Detection's own Apply restarting it among them - read
+    from the log's end (common.last_load()), so a refusal stays said until a load without it, whatever an Apply
+    asked or not; where the end of the log holds no load, what the last reload asked saw refused. Only rules the file
+    holds now."""
+    load = common.last_load(common.log_tail())
+    found = {}
+    if load is not None:
+        found = load['refused']
+    elif isinstance(record, dict) and isinstance(record.get('loaded'), dict):
+        for what in record['loaded'].get('refused') or []:
+            sid = common.refused_sid(str(what))
+            if sid is not None:
+                found[sid] = str(what)[:300]
+    return [{'sid': sid, 'said': found[sid]} for sid in sorted(found) if sid in written]
+
+
+def effective(catalogue, written, refused=()):
     """The rules as the Intrusion Detection has them installed (settled point 8): its copy of the file in
     opnsense.rules/, which installRules.py writes with the policies and the owner's changes in Rules applied and
     Suricata loads - each rule's action there, or off where it is commented out - and from the rule cache the policy
     that made a rule differ. Per type {'want', 'rules', 'in_force': {action: count}, 'changed', 'policies',
-    'missing'}; and every rule of another file inside the block ('collisions')."""
+    'missing', 'refused'}; and every rule of another file inside the block ('collisions')."""
     installed = common.rules_in(common.INSTALLED)
     policies, collisions, why = rule_cache(catalogue)
     names = common.by_sid(catalogue)
+    refused = {r['sid'] for r in refused}
     types = {}
     for sid, action in sorted(written.items()):
         if sid not in names:
             continue
         want = SHOWN.get(action, action)
         entry = types.setdefault(names[sid][0], {'want': want, 'rules': 0, 'in_force': {}, 'changed': 0,
-                                                 'policies': [], 'missing': 0})
+                                                 'policies': [], 'missing': 0, 'refused': 0})
         entry['rules'] += 1
+        entry['refused'] += 1 if sid in refused else 0
         now = (installed or {}).get(sid)
         if now is None:
             entry['missing'] += 1
@@ -186,7 +207,7 @@ def effective(catalogue, written):
                 entry['policies'].append(policy)
     out = {'installed': installed is not None, 'types': types,
            'changed': sum(t['changed'] for t in types.values()), 'missing': sum(t['missing'] for t in types.values()),
-           'cache': policies is not None}
+           'refused': sum(t['refused'] for t in types.values()), 'cache': policies is not None}
     if why:
         out['why'] = why
     return out, collisions
@@ -215,12 +236,14 @@ def main():
         out['block_possible'] = ids['mode'] == 'ips' and not uninspected
         written = file_rules(catalogue)
         out['rules'] = {key: written[key] for key in ('file', 'count', 'types')}
-        if ids['enabled'] and written['file']:
-            out['effective'], out['collisions'] = effective(catalogue, written['sids'])
-        else:
-            out['effective'], out['collisions'] = None, []
         out['last_apply'] = common.read_json('apply.json')
-        out['reload'] = reload_view((out['last_apply'] or {}).get('last_reload'))
+        record = (out['last_apply'] or {}).get('last_reload')
+        if ids['enabled'] and written['file']:
+            out['refused'] = refusals(written['sids'], record)
+            out['effective'], out['collisions'] = effective(catalogue, written['sids'], out['refused'])
+        else:
+            out['effective'], out['collisions'], out['refused'] = None, [], []
+        out['reload'] = reload_view(record)
         summary = matches.read(catalogue)
         today, blocked = matches.counts(summary['rows'])
         out['matches'] = {'read': summary['read'], 'today': today, 'blocked_today': blocked, 'more': summary['more']}

@@ -144,11 +144,11 @@ out.grids = { types: [tg.search, tg.get, tg.set, tg.add, tg.del, tg.datakey, Obj
 const copy = function (o) { return JSON.parse(JSON.stringify(o)); };
 const base = { status: 'ok', enabled: true, project: false, first: 1717000, last: 1717999, block_possible: true,
     ids: { enabled: true, mode: 'ips', capture: 'netmap', interfaces: ['LAN', 'WAN'], running: true, last_error: null },
-    xgs: null, mtu_over: [], collisions: [],
+    xgs: null, mtu_over: [], collisions: [], refused: [],
     rules: { file: true, count: 9, types: { programs: 'block', pdf: 'log' } },
-    effective: { installed: true, cache: true, changed: 0, missing: 0, types: {
-        programs: { want: 'block', rules: 7, in_force: { block: 7 }, changed: 0, policies: [], missing: 0 },
-        pdf: { want: 'log', rules: 2, in_force: { log: 2 }, changed: 0, policies: [], missing: 0 } } },
+    effective: { installed: true, cache: true, changed: 0, missing: 0, refused: 0, types: {
+        programs: { want: 'block', rules: 7, in_force: { block: 7 }, changed: 0, policies: [], missing: 0, refused: 0 },
+        pdf: { want: 'log', rules: 2, in_force: { log: 2 }, changed: 0, policies: [], missing: 0, refused: 0 } } },
     last_apply: { status: 'ok', rules: 9, reload: { asked: true, answer: 'OK', running: true,
                                                     loaded: { state: 'complete', refused: [], seconds: 1 } },
                   last_reload: { asked: true, answer: 'OK', running: true, kept: true,
@@ -171,8 +171,8 @@ out.changed = show(function (s) { s.effective.changed = 2; s.effective.types.pro
     in_force: { block: 6, log: 1 }, changed: 1, policies: ['drops to alerts'], missing: 0 }; });
 out.missing = show(function (s) { s.effective.missing = 9; });
 out.collision = show(function (s) { s.collisions = [{ sid: 1717001, source: 'other.rules' }]; });
-out.refused = show(function (s) { s.last_apply.last_reload.loaded.refused = ['error parsing signature x'];
-    s.last_apply.reload = { asked: false, why: 'unchanged' }; });
+out.refused = show(function (s) { s.refused = [{ sid: 1717001, said: 'error parsing signature x' }]; s.effective.refused = 1;
+    s.effective.types.programs.refused = 1; s.last_apply.reload = { asked: false, why: 'unchanged' }; });
 out.loading = show(function (s) { s.reload.state = 'loading'; s.reload.loaded = false; });
 out.starting = show(function (s) { s.reload.state = 'starting'; s.reload.loaded = false; });
 out.restarted = show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
@@ -211,6 +211,8 @@ show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
 out.types.force_unloaded = tf.force({}, programs);
 show(function (s) { s.ids.running = false; });
 out.types.force_stopped = tf.force({}, programs);
+show(function (s) { s.refused = [{ sid: 1717001, said: 'x' }]; s.effective.refused = 1; s.effective.types.programs.refused = 1; });
+out.types.force_refused = tf.force({}, programs);
 
 /* Block in the dialog */
 show(function (s) { s.block_possible = false; });
@@ -324,8 +326,10 @@ check('rules not installed yet: said', out['missing']['quiet'].get('ft-missing')
       'Rules of the file not in the Intrusion Detection\'s installed rules yet: 9. Apply installs them.')
 check('a sid taken by another file: said, with the file', out['collision']['quiet'].get('ft-collision'),
       'Signature ids of this plugin are taken by another rules file too: 1717001 (other.rules).')
-check('rules Suricata refused at the last Apply: said', out['refused']['quiet'].get('ft-refused'),
-      'Suricata refused 1 of these rules at the last Apply; its log says why: Services: Intrusion Detection: Log File.')
+check('rules Suricata refused when it last loaded them: said, after an Apply that asked nothing too, the rules card warn',
+      (out['refused']['quiet'].get('ft-refused'), out['refused']['cards'][2][0]),
+      ('Suricata refused 1 of these rules when it last loaded them; its log says why: Services: Intrusion Detection: '
+       'Log File.', 'warn'))
 check('the last Apply still loading, and failed: each said', ('ft-loading' in out['loading']['quiet'],
       'ft-failed' in out['failed']['quiet'], out['failed']['cards'][2][0]), (True, True, 'bad'))
 check('the last reload as it stands now: under way, starting, lost to a start or not taken, failed, its log not '
@@ -368,6 +372,8 @@ check('In force: as set; Allow; set and not applied; changed by a policy; not in
        '<span class="text-muted">the Intrusion Detection is off</span>', '<span class="text-muted">-</span>',
        '<span class="text-warning">not applied yet</span>', '<span class="text-warning">not loaded yet</span>',
        '<span class="text-danger">Suricata is not running</span>'])
+check('In force: rules of the type Suricata refused - counted, never "as set"', t['force_refused'],
+      '<span class="text-danger">1 refused by Suricata</span>')
 check('the dialog where Block cannot block: its option disabled, the select refreshed',
       out['dialog_no'], ['option[value="block"]', True, ['selectpicker type.action refresh']])
 check('the dialog where it can: its option enabled', out['dialog_yes'], False)

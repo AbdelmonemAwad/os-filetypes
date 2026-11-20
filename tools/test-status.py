@@ -108,6 +108,33 @@ write_rules({'programs': ('block', '0', '1')}, loglocal='0')
 code, got = run()
 check('local logging off: the reload not followed, configd\'s OK taken - loaded, the log said not kept',
       (got['reload']['state'], got['reload']['loaded'], got['reload']['kept']), ('unknown', True, False))
+# what Suricata refused when it last loaded the rules - a reload or a start - said until a load without it; its
+# line as Suricata 8.0.8 writes it (detect-engine-loader.c): the rule quoted as it is in the file
+VERSION = '<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode'
+ENGINE_STARTED = '<Notice> -- Threads created -> W: 4 FM: 1 FR: 1   Engine started.'
+REFUSE = ('<Error> -- error parsing signature "drop http any any -> any any (msg:"FILETYPES Windows programs and '
+          'libraries: content PE32"; filemagic:"PE32"; sid:1717001; rev:1;)" from file %s at line 5' % common.INSTALLED)
+box.reload_log = ['<Notice> -- rule reload starting', REFUSE, '<Notice> -- rule reload complete']
+write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '0')})
+code, got = run()
+check('a rule Suricata refused at its reload: said by its sid, counted for its type',
+      ([r['sid'] for r in got['refused']], got['effective']['types']['programs']['refused'], got['effective']['refused']),
+      ([1717001], 1, 1))
+box.reload_log = RELOAD
+write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '0')})
+code, got = run()
+check('an Apply with nothing changed after it: no reload asked, the refusal still said',
+      (got['last_apply']['reload'], [r['sid'] for r in got['refused']]), ({'asked': False, 'why': 'unchanged'}, [1717001]))
+box.log(VERSION, REFUSE.replace('sid:1717001', 'sid:1717011'), ENGINE_STARTED)
+code, got = run()
+check('a refusal at a Suricata start (the Intrusion Detection\'s own Apply restarts it): said, that start the last load',
+      [r['sid'] for r in got['refused']], [1717011])
+box.log('<Notice> -- rule reload starting', '<Notice> -- rule reload complete')
+code, got = run()
+check('a load without it since: nothing refused', (got['refused'], got['effective']['refused']), ([], 0))
+box.log('<Notice> -- rule reload starting', REFUSE.replace('sid:1717001', 'sid:1717301'), '<Notice> -- rule reload complete')
+code, got = run()
+check('a refused rule the file no longer holds: not counted', got['refused'], [])
 write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '1')})
 box.answers[('ids', 'query', 'rules')] = cache_rows()
 

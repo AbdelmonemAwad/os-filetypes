@@ -146,10 +146,10 @@
             const ids = status.ids || {};
             const rules = status.rules || {};
             const eff = status.effective || null;
-            /* the last reload asked, as Suricata's log says of it now, and what it refused then */
+            /* the last reload asked, as Suricata's log says of it now; the rules Suricata refused when it last loaded
+               them, a reload or a start */
             const rl = status.reload || {};
-            const kept = (status.last_apply || {}).last_reload || {};
-            const refused = ((kept.loaded || {}).refused || []).length;
+            const refused = (status.refused || []).length;
 
             /* the Intrusion Detection */
             let cls = '', value = "{{ lang._('off') }}", sub = "{{ lang._('nothing is inspected') }}";
@@ -220,7 +220,7 @@
             $('#ft-collision').text((status.collisions || []).length ? fill("{{ lang._('Signature ids of this plugin are taken by another rules file too: %s.') }}",
                 [$.map(status.collisions, function (c) { return c.sid + ' (' + c.source + ')'; }).join(', ')]) : '')
                 .toggle(!!(status.collisions || []).length);
-            $('#ft-refused').text(refused ? fill("{{ lang._('Suricata refused %s of these rules at the last Apply; its log says why: Services: Intrusion Detection: Log File.') }}",
+            $('#ft-refused').text(refused ? fill("{{ lang._('Suricata refused %s of these rules when it last loaded them; its log says why: Services: Intrusion Detection: Log File.') }}",
                 [refused]) : '').toggle(on && !!refused);
             const following = on && !!ids.enabled && ids.running !== false;
             $('#ft-loading').toggle(following && rl.state === 'loading');
@@ -374,6 +374,12 @@
                         /* the last reload asked has not brought them into Suricata: under way, starting, lost, failed */
                         if (status.reload && status.reload.loaded === false) {
                             return '<span class="text-warning">' + "{{ lang._('not loaded yet') }}" + '</span>';
+                        }
+                        /* rules of the type Suricata refused when it last loaded them: not in force, whatever the
+                           copy says; the template stays as Volt escaped it, the count is digits */
+                        if (eff.refused) {
+                            return '<span class="text-danger">' + "{{ lang._('%s refused by Suricata') }}".replace('%s',
+                                count(eff.refused)) + '</span>';
                         }
                         if (!eff.changed) {
                             return '<span class="text-success">' + "{{ lang._('as set') }}" + '</span>';
