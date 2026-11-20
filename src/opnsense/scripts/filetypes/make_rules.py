@@ -207,7 +207,7 @@ def apply(argv):
                 why = 'changed'
             elif not matches_install(content):
                 why = 'not installed'
-            elif not settled(last.get('reload')):
+            elif content is not None and not settled(last.get('reload')):
                 why = 'again'
         if why:
             answer['reload'] = reload_ids(why)

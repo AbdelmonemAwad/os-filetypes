@@ -118,7 +118,7 @@ own extension - which the sender chooses.
 On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24 (pyflakes under Python 3.11):
 
-- **the rules** - `tools/test-rules.py`, 84 checks: types.json as the scripts take it - every sid once
+- **the rules** - `tools/test-rules.py`, 86 checks: types.json as the scripts take it - every sid once
   inside the block, each text and extension of a form a rule takes whole, each text the lab measured in
   what `file` printed - and a file refused for each of thirteen faults planted in a copy; the model's XML
   in step with it; the rules of each setting in the form the lab measured, each read back by Suricata's

@@ -301,6 +301,10 @@ check('Apply, the plugin off: the file taken out, the reload asked',
       (got['enabled'], got['rules'], got['file'], box.exists('RULES'), got['reload']['why']),
       (False, 0, False, False, 'changed'))
 check('Apply, the plugin off: the installed copy gone with the reload', box.exists('INSTALLED'), False)
+box.write(os.path.join(common.STATE, 'apply.json'), json.dumps({'reload': {'asked': True, 'answer': 'Error (1)'}}))
+status, got = applied()
+check('Apply, the plugin off, nothing installed, the last reload not ended: nothing to ask again',
+      (got['reload'], box.asked()), ({'asked': False, 'why': 'unchanged'}, []))
 
 box.write('CONFIG', config(types={'android': ('log', '1', '1')}))
 status, got = applied(['--print'])
