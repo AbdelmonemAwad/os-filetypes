@@ -41,26 +41,38 @@ page:
   Rules, and applies its policies and its changes to a rule to them as to any other. Allow writes no rule;
   off, or every type Allow, there is no file. Each rule keeps its signature id for good, from the block
   1,717,000 to 1,717,999 inside the range [sidallocation.org](https://sidallocation.org/) - the registry
-  Suricata's documentation names - keeps for local rules;
+  Suricata's documentation names - keeps for local rules. A rule whose signature id another rules file of
+  the directory has is not written, and is named: the plugin never displaces another file's rule;
 - **the reload** - where the file changed, `configctl ids reload`: OPNsense's `installRules.py`, then
   Suricata's rules swapped live by its signal, without a restart. configctl returns once the signal is sent,
-  so the Apply reads Suricata's log a second at a time, 30 s at most, for its `rule reload complete`, and
-  for any rule of the file it refused, and says which - or that Suricata was still loading, or not running.
-  An Apply that changes nothing reloads nothing; one after a reload that did not end with the rules in
-  Suricata asks again. With the Intrusion Detection off nothing is reloaded: its own Apply installs the
-  file when it is turned on;
+  so the Apply reads Suricata's log - its day files as OPNsense keeps them, never the `latest.log` link,
+  which is moved once an hour - a second at a time, 30 s at most, for its `rule reload complete`, and for
+  any rule of the file it refused, and says which - or that Suricata was still loading, or not running.
+  The reload asked is kept, and read in the log again later: an Apply that changes nothing reloads nothing,
+  nor one while a reload is under way, nor one after a reload that ended late; one after a reload that
+  failed, or was never taken, asks again. A reload asked while Suricata starts is lost - Suricata ignores
+  its signal until it has started - so it is asked again once Suricata has started, by a follower configd
+  runs in its background. Where OPNsense keeps no log (local logging off), the reload is not followed.
+  With the Intrusion Detection off nothing is reloaded: its own Apply installs the file when it is turned
+  on;
 - **what is in force** - for each type, what its installed rules do, from the copy the Intrusion Detection
   installed after its policies and the owner's changes in Rules, with the policy that made a rule differ
-  from its rule cache; and any rule of another file inside the plugin's signature ids;
+  from its rule cache; "not applied yet" for a change saved and not applied - the action, By content or By
+  extension; "not loaded yet" until Suricata has the last reload's rules; the rules Suricata refused when it
+  last loaded them, a reload or a start, until a load without them; and the rules not written, their
+  signature ids another file's;
 - **the matches** - the Intrusion Detection's alerts of these rules, read as its Alerts page reads them
   (`configctl ids query alerts`, filtered to the plugin's ids), the newest 500, one row a file: a file
   matched by its content and by its extension is one row, a blocked one Blocked;
 - **what the box does with it** - the cards say whether the Intrusion Detection is on, in IDS or IPS mode,
-  and whether Suricata runs, with its last error where it should and does not; where os-xgs-npu is
-  installed, its own answer whether Suricata sees each connection past its first packets, and the ports
-  inspected through netmap at an MTU their netmap adapter cannot carry; without os-xgs-npu, the same MTU
-  check against netmap's buffer. Block is offered in IPS mode only, and not while os-xgs-npu says the
-  coprocessor takes each connection after its first packets.
+  and whether Suricata runs, with its last error since it last started where it should run and does not;
+  where os-xgs-npu is installed, its own answer whether Suricata sees each connection past its first
+  packets, and its front ports inspected through netmap at an MTU their netmap adapter cannot carry - above
+  netmap's buffer Suricata does not start there, below it Suricata starts and longer frames are cut; every
+  other interface given to IPS through netmap, a lagg among them, and every one without os-xgs-npu, checked
+  against netmap's buffer by the plugin itself. Block is offered in IPS mode only, and not while os-xgs-npu
+  says the coprocessor takes each connection after its first packets; a type already set to Block is said to
+  be logged only in IDS mode, and blocked only when seen in a connection's first packets there.
 
 ## The types
 
@@ -105,8 +117,9 @@ download is - and an extension matches the end of that name. So:
   up; no reset is sent (measured below).
 - **block in IDS mode** - IDS mode listens; a type set to Block is logged there, and the page says so.
 - **see past the first packets of a connection on an XGS appliance without Inspect, then hardware** -
-  there the coprocessor takes a connection after its start; os-xgs-npu's *Inspect, then hardware*, in IPS
-  mode through Netmap, puts the start of each connection through Suricata first.
+  there the coprocessor takes a connection after its start, and a type set to Block is dropped only when
+  Suricata sees its file in those first packets; os-xgs-npu's *Inspect, then hardware*, in IPS mode through
+  Netmap, puts the start of each connection through Suricata first.
 - **judge a file whole** - libmagic names a type from the file's first bytes as Suricata holds them, at
   least 512; a file shorter than that is matched by its extension alone (measured below: a 168-byte zip).
 
@@ -123,48 +136,65 @@ download is - and an extension matches the end of that name. So:
 - **what a blocked download that a policy change lets through again does** - not measured yet.
 - **IPS on the XGS 136** - phase 0 could not run it there: its Port8 is at MTU 9000, which netmap's
   emulated adapter refuses.
+- **a new file loaded by a live reload, and an Apply while Suricata starts** - phase 0 started Suricata with
+  its file in place, then reloaded a changed one; a first file added to a running Suricata, the follower
+  after a start, and what filemagic costs Suricata's processor are for the lab.
+- **a removal while a long Suricata start is under way** - the removal asks once more where the start ended
+  within its 30-s wait; past it, Suricata keeps the plugin's rules until its next reload or restart.
 
 ## What is tested
 
 On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24 (pyflakes under Python 3.11):
 
-- **the rules** - `tools/test-rules.py`, 86 checks: types.json as the scripts take it - every sid once
+- **the rules** - `tools/test-rules.py`, 130 checks: types.json as the scripts take it - every sid once
   inside the block, each text and extension of a form a rule takes whole, each text the lab measured in
-  what `file` printed - and a file refused for each of thirteen faults planted in a copy; the model's XML
-  in step with it; the rules of each setting in the form the lab measured, each read back by Suricata's
-  grammar for these keywords and as OPNsense's rule cache reads a rule (core 26.7.9's `list_rules()`); the
-  file written beside itself and renamed, never under a name ending in `.rules`; the reload asked where the
-  file changed, where its installed copy does not match it and after a reload that did not end, never
-  where the Intrusion Detection is off, and Suricata's log read from the mark for its reload complete, a
-  refused rule of this file and a failed reload, a second at a time, at most the wait; the removal; a
-  configuration and a types.json that cannot be read, answered with nothing changed;
-- **the page's status** - `tools/test-status.py`, 27 checks with stand-ins for configctl, sysctl and
-  ifconfig: the Intrusion Detection's mode, interfaces and Suricata's state with its last error; Block
-  offered in IPS mode only and not while os-xgs-npu says uninspected; os-xgs-npu's MTU list taken, and
-  without it the check against netmap's buffer; every answer of os-xgs-npu or of the rule cache that is no
-  object - an empty list, nothing, a timeout - taken as not read; the rules as installed, changed by a
-  policy, turned off in Rules, not installed yet; a rule of another file inside the block;
+  what `file` printed - and a file refused for each of 21 faults planted in a copy, a text or an id ending
+  in a newline and a rev that is no whole number among them; the model's XML in step with it; the rules of
+  each setting in the form the lab measured, each read back by Suricata's grammar for these keywords and as
+  OPNsense's rule cache reads a rule (core 26.7.9's `list_rules()`); a rule whose sid another rules file
+  has, left out and named; the file written beside itself and renamed, never under a name ending in
+  `.rules`; the reload asked where the file changed and where its installed copy does not match it, never
+  where the Intrusion Detection is off; Suricata's log as OPNsense keeps it - its day files, on a quiet day
+  with `latest.log` still on yesterday's, a file rotated within its day, none at all, local logging off -
+  read from the mark for its reload complete, a refused rule of this file and Suricata 8.0.8's own words
+  for a failed reload; the reload kept and read again at the next Apply - a slow one not asked again, nor
+  one under way, one lost after 15 minutes asked again; an Apply while Suricata starts, the start ending in
+  the wait or past it, and the follower asking again once it has started; the removal, its fallback and a
+  removal during a start; a configuration and a types.json that cannot be read, answered with nothing
+  changed;
+- **the page's status** - `tools/test-status.py`, 47 checks with stand-ins for configctl, sysctl and
+  ifconfig: the Intrusion Detection's mode, interfaces and Suricata's state with its last error since it
+  started, from today's file while `latest.log` still names yesterday's; Block offered in IPS mode only and
+  not while os-xgs-npu says uninspected, with the reason; os-xgs-npu's MTU list taken for its front ports -
+  told apart where Suricata starts and cuts long frames - and the plugin's own check for a lagg and without
+  os-xgs-npu; every answer of os-xgs-npu or of the rule cache that is no object - an empty list, nothing, a
+  timeout - taken as not read; the last reload as Suricata's log says of it now; the rules as installed,
+  changed by a policy, turned off in Rules, not installed yet, refused at a reload or a start and still
+  said after an Apply that asked nothing; By content or By extension saved and not applied; a rule of
+  another file inside the block;
 - **the matches** - `tools/test-matches.py`, 21 checks: the query as Alerts asks it, its filter holding the
   block's ids alone; one row a file, the drop record not counted again, another file's alert left out; the
   network's text kept as text; today by the firewall's clock; the answer kept while eve.json does not
   change; every answer that is no object said;
-- **the model and the page's API** - `tools/test-model.php`, 5 checks, and `tools/test-mvc.php`, 29, with
+- **the model and the page's API** - `tools/test-model.php`, 5 checks, and `tools/test-mvc.php`, 30, with
   stand-ins of OPNsense's MVC: every type in types.json's order with its row or the defaults; a type's
-  dialog, its name the type's whatever is posted; a type types.json has not refused; Apply by POST only;
-  the Matches grid; an answer that is no object said;
-- **the page's script** - `tools/test-page.py`, 34 checks under node with a stand-in jQuery: the cards and
-  each quiet line in every state above; the Types grid's formatters, In force in each case; Block not
-  offered in the dialog where it would not block; the Matches grid, what the network sent never put into an
-  attribute; Apply from each tab and the line it leaves;
-- **the installation** - `tools/test-install.py`, 29 checks in a temporary root: every file laid down with
+  dialog, its name the type's whatever is posted; a type types.json has not refused, nor an id ending in a
+  newline; Apply by POST only; the Matches grid; an answer that is no object said;
+- **the page's script** - `tools/test-page.py`, 47 checks under node with a stand-in jQuery: the cards and
+  each quiet line in every state above, a value as the API escapes it made plain; the Types grid's
+  formatters, In force in each case - never "as set" for a change not applied, a reload not loaded, a rule
+  refused or one not written; Block not offered in the dialog where it would not block; the Matches grid,
+  what the network sent never put into an attribute; Apply from each tab and the line it leaves;
+- **the installation** - `tools/test-install.py`, 33 checks in a temporary root: every file laid down with
   its mode and taken away by the removal and by the package's, the rules taken out of the Intrusion
-  Detection first - by the plugin's script, or by the removal itself where configd did not - the menu at
-  XGS 65 or under Services: Intrusion Detection, nothing copied with a syntax error, nothing done by the
-  package's removal in an upgrade;
+  Detection first - by the plugin's script, or where configd did not, by the Intrusion Detection's own
+  reload run directly, the file, its installed copy or its line left - the menu at XGS 65 or under
+  Services: Intrusion Detection, nothing copied with a syntax error, nothing done by the package's removal
+  in an upgrade, the package's description;
 - **the self-update** - `tools/test-self-update.py`, 45 checks, as os-blocklists has it;
-- **the strings** - `tools/check-strings.py`: each of the 110 strings the GUI shows is in `source.json`;
-  32 have their Arabic in opnsense-arabic already, the other 78 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 123 strings the GUI shows is in `source.json`;
+  32 have their Arabic in opnsense-arabic already, the other 91 wait for it there;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), the map of
   the types' texts current (`tools/gen-data-strings.py --check`), `php -l`, `py_compile` and pyflakes,
   `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the page kit (kit).
@@ -212,8 +242,9 @@ rule. Safe to run again: the settings in config.xml are kept, and an update with
 rules again. No package is needed beside it: Suricata, Python and PHP are OPNsense's own.
 
 `sh install/uninstall.sh` takes the rules file out of the Intrusion Detection's rule directory and reloads
-its rules without it first, then removes the plugin's files, its menu entry, the page as PHP compiled it and
-its state. The settings stay in config.xml.
+its rules without it first - through configd, or where configd does not answer, by the Intrusion
+Detection's own reload run directly - then removes the plugin's files, its menu entry, the page as PHP
+compiled it and its state. The settings stay in config.xml.
 
 **From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
