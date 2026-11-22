@@ -295,6 +295,22 @@ out.said = {
                      reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'complete', seconds: 1, refused: [] } } }),
     failed: said({ status: 'failed', error: 'OSError: no space' })
 };
+/* the line under an empty Matches grid: from the grid's own loads and the status */
+const me = function () { return elements['ft-matches-empty'] ? [!!elements['ft-matches-empty'].shown, elements['ft-matches-empty'].txt] : null; };
+const load = function (request, response) { mg.options.requestHandler(request); mg.options.responseHandler(response); return me(); };
+out.empty = {};
+show(function () {});
+out.empty.none = load({}, { rows: [] });
+out.empty.search = load({ searchPhrase: 'pdf' }, { rows: [] });
+out.empty.row = load({}, { rows: [{ id: 'a' }] });
+out.empty.failed = load({}, { error: 'x' });
+out.empty.again = load({}, { rows: [] });
+show(function (s) { s.enabled = false; });
+out.empty.off = me();
+show(function (s) { s.matches = { read: false, today: 0, blocked_today: 0, more: false }; });
+out.empty.unread = me();
+answers[STATUS] = undefined; elements['refreshAct'].onclick();
+out.empty.no_status = me();
 console.log(JSON.stringify(out));
 '''
 
@@ -511,6 +527,23 @@ unseen = re.search(r"lang\._\('(Not seen:(?:[^'\\]|\\.)*)'\)", MARKUP).group(1)
 check('the line always shown: HTTPS and QUIC not seen, nor a file after the first 1 MiB of a connection kept open, '
       'HTTP only (settled point 9)', [part in unseen for part in ('HTTPS', 'QUIC', 'first 1 MiB', 'kept open', 'for HTTP')],
       [True] * 5)
+
+none_yet = 'No file has matched these rules yet: a type set to Log or Block is matched when such a file is downloaded over HTTP.'
+e = out['empty']
+check('an empty Matches grid says why: nothing matched yet', e['none'], [True, none_yet])
+check('...not after a search that found nothing, nor with a row, nor for an answer with no rows',
+      [e['search'][0], e['row'][0], e['failed'][0]], [False, False, False])
+check('...back when the whole list is empty again', e['again'], [True, none_yet])
+check('...File Types off first, and where to turn it on', e['off'], [True, 'File Types is off: turn it on in Settings.'])
+check('...not where the alerts could not be read, nor while the status is unread', [e['unread'][0], e['no_status'][0]], [False, False])
+check('Types and Matches open with a bar and OPNsense\'s full help switch',
+      [('id="show_all_help_%s"' % tab) in MARKUP for tab in ('types', 'matches')], [True, True])
+check('the explanations are help blocks the switch shows, the two state lines inside the elements the state shows',
+      [len(re.findall(r'class="hidden text-muted ui-note" data-for="help_for_(?:types|matches)"', MARKUP)),
+       [bool(re.search(r'<span id="%s" class="ft-state" style="display: none;"><span class="hidden" data-for="help_for_page">' % i, MARKUP))
+        for i in ('ft-alone', 'ft-block')]], [2, [True, True]])
+check('Matches: six columns shown, Matched in the column chooser',
+      bool(re.search(r'data-column-id="matched"[^>]*data-visible="false"', MARKUP)), True)
 
 print('%d of %d checks failed' % (failures, checks) if failures else '%d checks passed' % checks)
 sys.exit(1 if failures else 0)

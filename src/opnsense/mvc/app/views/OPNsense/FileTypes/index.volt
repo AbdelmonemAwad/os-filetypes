@@ -28,7 +28,9 @@
     @media (min-width: 768px) {
         #grid-types .tabulator-tableholder, #grid-matches .tabulator-tableholder { overflow-x: hidden; }
     }
-    .ft-note { padding: 0 15px 10px; }
+    .ui-note { padding: 0 15px 10px; }
+    .ui-bar { padding: 10px 15px; }
+    .ui-bar .pull-right > * { margin-inline-start: 6px; }
     .ft-foot { padding: 0 15px 15px; }
     .ft-quiet > span, .ft-quiet > div { display: block; }
     /* a type's extensions and note, under its name, in the row's own cell */
@@ -158,6 +160,7 @@
                 $cards.append(card('bad', 'fa-files-o', "{{ lang._('File Types') }}", "{{ lang._('Status could not be read.') }}",
                     data && data.error ? data.error : ''));
                 $('.ft-state').hide();
+                matches_line();
                 return;
             }
             const on = !!status.enabled;
@@ -258,6 +261,21 @@
             $('#ft-failed').toggle(following && rl.state === 'failed');
             $('#ft-not-kept').toggle(on && !!ids.enabled && rl.state === 'unknown' && rl.kept === false);
             $('#ft-matches-unread').toggle(!m.read);
+            matches_line();
+        }
+
+        /*
+         * The line under an empty Matches grid: off first, then that nothing matched yet. From the grid's own
+         * loads (not after a search that found nothing, nor an answer with no list of rows) and the status (not
+         * while it is unread, nor where the alerts could not be read, which the line above says).
+         */
+        let matches_empty = false;
+
+        function matches_line() {
+            const m = status ? (status.matches || {}) : null;
+            $('#ft-matches-empty').text(plain(status && !status.enabled ? "{{ lang._('File Types is off: turn it on in Settings.') }}" :
+                "{{ lang._('No file has matched these rules yet: a type set to Log or Block is matched when such a file is downloaded over HTTP.') }}"))
+                .toggle(matches_empty && !!m && !!m.read);
         }
 
         function refresh() {
@@ -462,10 +480,21 @@
 
         /* The Matches grid: one row a file, the newest first. Its addresses and names are the network's; the API
            escapes them, and none goes into an attribute. */
+        let matches_phrase = '';
         $('#grid-matches').UIBootgrid({
             search: '/api/filetypes/service/search_matches',
             options: {
                 selection: false,
+                requestHandler: function (request) {
+                    matches_phrase = request && request.searchPhrase ? String(request.searchPhrase) : '';
+                    return request;
+                },
+                responseHandler: function (response) {
+                    const rows = response && Array.isArray(response.rows) ? response.rows : null;
+                    matches_empty = !matches_phrase && rows !== null && !rows.length;
+                    matches_line();
+                    return response;
+                },
                 formatters: {
                     time: function (column, row) {
                         return when(row.time);
@@ -525,8 +554,8 @@
     <div id="ft-mtu" class="ft-state" style="display: none;"></div>
     <span id="ft-uninspected" class="ft-state text-danger" style="display: none;">{{ lang._('On this appliance the coprocessor takes a connection after its first packets, and Suricata sees no file after them: Block is not offered. With IPS mode through Netmap, Inspect, then hardware (XGS: Settings) puts the start of each connection through Suricata first.') }}</span>
     <span id="ft-xgs-unread" class="ft-state text-warning" style="display: none;">{{ lang._('os-xgs-npu\'s status could not be read: whether Suricata sees each connection past its first packets is not known.') }}</span>
-    <span id="ft-alone" class="ft-state" style="display: none;">{{ lang._('Without os-xgs-npu: Suricata alone, on the interfaces Services: Intrusion Detection gives it.') }}</span>
-    <span id="ft-block" class="ft-state" style="display: none;">{{ lang._('A blocked download stops before its file arrives, and the client waits until it gives up: it is not told.') }}</span>
+    <span id="ft-alone" class="ft-state" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('Without os-xgs-npu: Suricata alone, on the interfaces Services: Intrusion Detection gives it.') }}</span></span>
+    <span id="ft-block" class="ft-state" style="display: none;"><span class="hidden" data-for="help_for_page">{{ lang._('A blocked download stops before its file arrives, and the client waits until it gives up: it is not told.') }}</span></span>
     <span id="ft-pending" class="ft-state text-warning" style="display: none;"></span>
     <span id="ft-changed" class="ft-state text-warning" style="display: none;"></span>
     <span id="ft-missing" class="ft-state text-warning" style="display: none;"></span>
@@ -549,6 +578,15 @@
 
 <div class="tab-content content-box">
     <div id="types" class="tab-pane active">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_types"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('What each file type does: allowed, logged or blocked.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_types">
+            {{ lang._('Each type set to Log or Block is written as Suricata rules - one for each text libmagic names it by, one for each extension - into the Intrusion Detection\'s rules, as the file os-filetypes.rules: Services: Intrusion Detection lists them under Rules, and its policies and its changes to a rule act on them as on any other. In force says what its installed rules do. A change here is written at Apply.') }}
+        </div>
         <table id="grid-types" class="table table-condensed table-hover table-striped" data-editDialog="DialogType">
             <thead>
                 <tr>
@@ -564,15 +602,21 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
-        <div class="text-muted ft-note">
-            {{ lang._('Each type set to Log or Block is written as Suricata rules - one for each text libmagic names it by, one for each extension - into the Intrusion Detection\'s rules, as the file os-filetypes.rules: Services: Intrusion Detection lists them under Rules, and its policies and its changes to a rule act on them as on any other. In force says what its installed rules do. A change here is written at Apply.') }}
-        </div>
         <div class="ft-foot">
             <button id="applyTypesAct" class="btn btn-primary" type="button"><b>{{ lang._('Apply') }}</b> <i id="ft-types-progress"></i></button>
             <div id="ft-types-result" style="display: none; padding-top: 10px;"></div>
         </div>
     </div>
     <div id="matches" class="tab-pane">
+        <div class="ui-bar clearfix">
+            <span class="pull-right">
+                <span><i class="fa fa-info-circle fa-sm fa-fw text-primary"></i> <small>{{ lang._('full help') }}</small> <a href="#"><i class="fa fa-toggle-off fa-fw text-danger" id="show_all_help_matches"></i></a></span>
+            </span>
+            <span class="text-muted">{{ lang._('The files these rules matched, the newest first.') }}</span>
+        </div>
+        <div class="hidden text-muted ui-note" data-for="help_for_matches">
+            {{ lang._('The Intrusion Detection\'s alerts of these rules, the newest 500, one row a file: a file matched by its content and by its extension is one row. Each is in Services: Intrusion Detection: Alerts too.') }}
+        </div>
         <table id="grid-matches" class="table table-condensed table-hover table-striped">
             <thead>
                 <tr>
@@ -580,7 +624,7 @@
                     <th data-column-id="time" data-type="numeric" data-formatter="time" data-width="11em">{{ lang._('Time') }}</th>
                     <th data-column-id="types" data-type="string" data-formatter="types" data-sortable="false">{{ lang._('Type') }}</th>
                     <th data-column-id="action" data-type="string" data-formatter="outcome" data-width="7em">{{ lang._('Action') }}</th>
-                    <th data-column-id="matched" data-type="string" data-formatter="matched" data-sortable="false">{{ lang._('Matched') }}</th>
+                    <th data-column-id="matched" data-type="string" data-formatter="matched" data-sortable="false" data-visible="false">{{ lang._('Matched') }}</th>
                     <th data-column-id="src" data-type="string" data-formatter="end">{{ lang._('Source') }}</th>
                     <th data-column-id="dest" data-type="string" data-formatter="end">{{ lang._('Destination') }}</th>
                     <th data-column-id="file" data-type="string" data-formatter="file">{{ lang._('File') }}</th>
@@ -589,9 +633,7 @@
             <tbody></tbody>
             <tfoot></tfoot>
         </table>
-        <div class="text-muted ft-note">
-            {{ lang._('The Intrusion Detection\'s alerts of these rules, the newest 500, one row a file: a file matched by its content and by its extension is one row. Each is in Services: Intrusion Detection: Alerts too.') }}
-        </div>
+        <div id="ft-matches-empty" class="text-muted ui-note" style="display: none;"></div>
     </div>
     <div id="settings" class="tab-pane">
         {{ partial("layout_partials/base_form", ['fields': generalForm, 'id': 'frm_general', 'apply_btn_id': 'applyAct']) }}
