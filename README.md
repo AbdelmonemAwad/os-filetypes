@@ -181,7 +181,7 @@ node 24 (pyflakes under Python 3.11):
   stand-ins of OPNsense's MVC: every type in types.json's order with its row or the defaults; a type's
   dialog, its name the type's whatever is posted; a type types.json has not refused, nor an id ending in a
   newline; Apply by POST only; the Matches grid; an answer that is no object said;
-- **the page's script** - `tools/test-page.py`, 47 checks under node with a stand-in jQuery: the cards and
+- **the page's script** - `tools/test-page.py`, 55 checks under node with a stand-in jQuery: the cards and
   each quiet line in every state above, a value as the API escapes it made plain; the Types grid's
   formatters, In force in each case - never "as set" for a change not applied, a reload not loaded, a rule
   refused or one not written; Block not offered in the dialog where it would not block; the Matches grid,
