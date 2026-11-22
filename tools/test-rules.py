@@ -56,8 +56,13 @@ check('types.json: content for programs, archives, Office, PDF and Android; scri
 measured = [(e['text'], e['measured']) for t in catalogue['types'] for e in t['magic'] if e['measured']]
 check('types.json: each text libmagic was measured printing is in what it printed (filemagic looks for it in any case)',
       [m for m in measured if m[0].lower() not in m[1].lower()], [])
-check('types.json: measured, the lab\'s seven texts (PE32, Zip, Word, Excel, PowerPoint, PDF, Android), null else',
-      len(measured), 7)
+texts = [e['text'] for t in catalogue['types'] for e in t['magic']]
+check('types.json: no text in what libmagic printed for another text\'s sample, nor inside another text (a zip\'s '
+      '"Zip archive" matched the 7-zip sample, 2026-11-22)',
+      [(a, b) for a in texts for b, m in measured if a != b and (a.lower() in m.lower() or a.lower() in b.lower())], [])
+check('types.json: measured, the lab\'s ten texts (PE32; RAR, 7-zip, gzip, cabinet; Word, Excel, PowerPoint; PDF, Android), '
+      'null else',
+      len(measured), 10)
 check('types.json: the macro twins by extension (docm, xlsm, pptm among them)',
       {'docm', 'xlsm', 'pptm'} <= {e['ext'] for e in types['macros']['extensions']}, True)
 
@@ -158,8 +163,8 @@ check('both off: no rule for the type', make_rules.build(conf(pdf={'action': 'bl
 check('scripts, which have no content to match: their extensions whatever By content says',
       len(make_rules.build(conf(scripts={'action': 'log', 'magic': True}), catalogue)), 10)
 every = make_rules.build(conf(**{t: {'action': 'block'} for t in types}), catalogue)
-check('every type blocked: one rule a text and an extension, 48 in all', (len(every), len({r['sid'] for r in every})),
-      (48, 48))
+check('every type blocked: one rule a text and an extension, 47 in all', (len(every), len({r['sid'] for r in every})),
+      (47, 47))
 
 # Suricata's grammar for these rules (8.0.8): the header, then msg, the one file keyword, sid, rev
 GRAMMAR = re.compile(r'^(alert|drop) http any any -> any any \(msg:"([^";\\]+)"; (filemagic|fileext):"([^";\\]+)"; '
@@ -190,7 +195,7 @@ text = make_rules.text_of(every, catalogue)
 check('the file: its header says what it is and its sids, then one rule a line', (
     text.splitlines()[0].startswith('# The File Types page\'s rules (os-filetypes)'),
     '# Signature ids 1717000 to 1717999 are this plugin\'s.' in text, text.endswith(')\n'),
-    len([x for x in text.splitlines() if not x.startswith('#')])), (True, True, True, 48))
+    len([x for x in text.splitlines() if not x.startswith('#')])), (True, True, True, 47))
 check('no rules, no file', make_rules.text_of([], catalogue), None)
 check('the rules parsed back from the file as common.rules_in reads them (status.py\'s view)',
       (lambda p: (box.write(p, text), common.rules_in(p))[1])(os.path.join(box.tmp, 'parse.rules')),

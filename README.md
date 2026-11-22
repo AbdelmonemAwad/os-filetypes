@@ -84,7 +84,7 @@ The seven of phase 0, each with the texts libmagic names it by - those `file` 5.
 |---|---|---|
 | Windows programs and libraries | PE32 | exe, dll, scr, com, cpl, msi |
 | Scripts | - (libmagic names a script as text) | js, jse, vbs, vbe, ps1, bat, cmd, hta, wsf, lnk |
-| Archives | Zip archive, RAR archive data, 7-zip archive data, gzip compressed data, Microsoft Cabinet archive data | zip, rar, 7z, gz, cab, iso |
+| Archives | RAR archive data, 7-zip archive data, gzip compressed data, Microsoft Cabinet archive data - a zip by its extension only (below) | zip, rar, 7z, gz, cab, iso |
 | Office 2007+ documents | Microsoft Word 2007+, Microsoft Excel 2007+, Microsoft PowerPoint 2007+, Microsoft OOXML | docx, xlsx, pptx |
 | Office documents with macros | - (libmagic names one as its plain form) | docm, dotm, xlsm, xltm, xlam, pptm, potm, ppsm, ppam |
 | PDF documents | PDF document | pdf |
@@ -93,6 +93,10 @@ The seven of phase 0, each with the texts libmagic names it by - those `file` 5.
 An Office document with macros is named by libmagic exactly as its plain form (measured, below), so Office
 2007+ documents by content takes those too, and Office documents with macros catches only what carries its
 own extension - which the sender chooses.
+
+A zip has no text: in the part of a file Suricata holds, libmagic names a zip as data (measured on the second
+XGS 3300 for zips of 632 to 20,122 bytes, whatever `file` prints for the whole file), and the text Zip archive
+matched only a 7-zip file, whose name holds it - `filemagic` looks for its text anywhere in the name, in any case.
 
 How far a rule reaches: to Suricata every HTTP body is a file - a response named by its Content-Disposition, else
 by the last part of its address, and a request body too, so a file uploaded (a PUT, a form's POST) is matched as a
@@ -128,9 +132,8 @@ download is - and an extension matches the end of that name. So:
 - **the plugin on an appliance and the page in a browser** - everything of this code ran away from an
   appliance; the lab is to run it on the second XGS 3300, the XGS 136 and a plain OPNsense, with the
   page's photographs at the end.
-- **the five archive texts and Microsoft OOXML not measured** - RAR, 7-zip, gzip, cabinet and OOXML are
-  libmagic's own words (its source), not yet printed by `file` on an appliance for a sample; the lab's zip
-  was too short for Suricata to name.
+- **Microsoft OOXML not measured** - libmagic's own word (its source), not yet named by Suricata for a
+  sample.
 - **rules for SMTP, FTP, SMB and NFS** - not measured, so not written: one rule a protocol for the lab
   first.
 - **what a blocked download that a policy change lets through again does** - not measured yet.
@@ -147,7 +150,7 @@ download is - and an extension matches the end of that name. So:
 On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
 node 24 (pyflakes under Python 3.11):
 
-- **the rules** - `tools/test-rules.py`, 130 checks: types.json as the scripts take it - every sid once
+- **the rules** - `tools/test-rules.py`, 131 checks: types.json as the scripts take it - every sid once
   inside the block, each text and extension of a form a rule takes whole, each text the lab measured in
   what `file` printed - and a file refused for each of 21 faults planted in a copy, a text or an id ending
   in a newline and a rev that is no whole number among them; the model's XML in step with it; the rules of

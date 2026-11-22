@@ -1,5 +1,5 @@
 {
- "about": "The file types of the File Types page and the Suricata rules each makes: one rule per text libmagic names the type by (filemagic) and one per extension (fileext), with the signature ids from first to last - a block of 1000 inside 1000000-1999999, which sidallocation.org, the registry Suricata's documentation names, keeps for local rules; each plugin of this family that writes rules takes 1700000 and 1000 times its number in the family's plan, 17 here, so no two take the same ids. A rule's sid never changes once given: Services: Intrusion Detection keeps an owner's change to a rule by its sid. measured is the start of what file -b printed for the lab's sample on the second XGS 3300 (file 5.46, 2026-11-19), and null where no sample was tried. Read by make_rules.py, status.py and matches.py, by library OPNsense/FileTypes/Types.php, and by tools/gen-data-strings.py for the page's map of the names and notes.",
+ "about": "The file types of the File Types page and the Suricata rules each makes: one rule per text libmagic names the type by (filemagic) and one per extension (fileext), with the signature ids from first to last - a block of 1000 inside 1000000-1999999, which sidallocation.org, the registry Suricata's documentation names, keeps for local rules; each plugin of this family that writes rules takes 1700000 and 1000 times its number in the family's plan, 17 here, so no two take the same ids. A rule's sid never changes once given: Services: Intrusion Detection keeps an owner's change to a rule by its sid. measured is the start of what file -b printed for the lab's sample on the second XGS 3300 (file 5.46, 2026-11-19; the archives' RAR, 7-zip, gzip and cabinet 2026-11-22), and null where no sample was tried. A zip has no text: in the part of a file Suricata holds, libmagic names a zip as data (measured 2026-11-22, zips of 632 to 20,122 bytes), and its rule's text, Zip archive, matched only a 7-zip file, whose name holds it; its sid, 1717201, is not given again. Read by make_rules.py, status.py and matches.py, by library OPNsense/FileTypes/Types.php, and by tools/gen-data-strings.py for the page's map of the names and notes.",
  "first": 1717000,
  "last": 1717999,
  "protocol": "http",
@@ -41,13 +41,12 @@
   {
    "id": "archives",
    "name": "Archives",
-   "note": "By content: zip, RAR, 7-zip, gzip and cabinet. A disk image (iso) by its extension only.",
+   "note": "By content: RAR, 7-zip, gzip and cabinet. A zip and a disk image (iso) by their extensions only: libmagic names a zip as data in the part of it Suricata holds.",
    "magic": [
-    {"sid": 1717201, "text": "Zip archive", "measured": "Zip archive data, made by v2.0 UNIX, extract using at least v2.0"},
-    {"sid": 1717202, "text": "RAR archive data", "measured": null},
-    {"sid": 1717203, "text": "7-zip archive data", "measured": null},
-    {"sid": 1717204, "text": "gzip compressed data", "measured": null},
-    {"sid": 1717205, "text": "Microsoft Cabinet archive data", "measured": null}
+    {"sid": 1717202, "text": "RAR archive data", "measured": "RAR archive data"},
+    {"sid": 1717203, "text": "7-zip archive data", "measured": "7-zip archive data, version 0.4"},
+    {"sid": 1717204, "text": "gzip compressed data", "measured": "gzip compressed data, max compression, from Unix"},
+    {"sid": 1717205, "text": "Microsoft Cabinet archive data", "measured": "Microsoft Cabinet archive data, 2048 bytes, at 0x2c"}
    ],
    "extensions": [
     {"sid": 1717211, "ext": "zip"},

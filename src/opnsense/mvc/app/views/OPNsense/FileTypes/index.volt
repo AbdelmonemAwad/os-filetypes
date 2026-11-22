@@ -80,7 +80,7 @@
         const type_text = {
             'programs': {'name': "{{ lang._('Windows programs and libraries') }}", 'note': "{{ lang._('By content: PE32, the header of a Windows program or library. An installer package (msi) by its extension only, and com takes a page whose address ends in .com too.') }}"},
             'scripts': {'name': "{{ lang._('Scripts') }}", 'note': "{{ lang._('By extension only: libmagic names a script as plain text. js takes the scripts of every page served over HTTP too.') }}"},
-            'archives': {'name': "{{ lang._('Archives') }}", 'note': "{{ lang._('By content: zip, RAR, 7-zip, gzip and cabinet. A disk image (iso) by its extension only.') }}"},
+            'archives': {'name': "{{ lang._('Archives') }}", 'note': "{{ lang._('By content: RAR, 7-zip, gzip and cabinet. A zip and a disk image (iso) by their extensions only: libmagic names a zip as data in the part of it Suricata holds.') }}"},
             'office': {'name': "{{ lang._('Office 2007+ documents') }}", 'note': "{{ lang._('By content: Word, Excel and PowerPoint 2007+. libmagic names a document with macros the same, so this type takes those too.') }}"},
             'macros': {'name': "{{ lang._('Office documents with macros') }}", 'note': "{{ lang._('By extension only: libmagic names a document with macros as its plain form, so one renamed passes unless Office 2007+ documents are set too.') }}"},
             'pdf': {'name': "{{ lang._('PDF documents') }}", 'note': "{{ lang._('By content and by extension.') }}"},

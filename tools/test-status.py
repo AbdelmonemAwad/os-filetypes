@@ -143,10 +143,10 @@ check('a refused rule the file no longer holds: not counted', got['refused'], []
 write_rules({'archives': ('log', '1', '1')})
 box.write('CONFIG', config(types={'archives': ('log', '0', '1')}))
 code, got = run()
-check('Archives logged both ways and applied, then By content off saved, no Apply: Archives waits for Apply, its five '
+check('Archives logged both ways and applied, then By content off saved, no Apply: Archives waits for Apply, its four '
       'content rules still in the file', (got['pending'], got['rules']['types'], got['rules']['count'],
                                           got['rules']['kinds']['archives']),
-      (['archives'], {'archives': 'log'}, 11, {'content': 5, 'extension': 6}))
+      (['archives'], {'archives': 'log'}, 10, {'content': 4, 'extension': 6}))
 write_rules({'archives': ('log', '0', '1')})
 box.write('CONFIG', config(types={'archives': ('log', '1', '1')}))
 code, got = run()
