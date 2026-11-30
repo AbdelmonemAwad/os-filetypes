@@ -210,8 +210,10 @@ code, run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
   install and an update as by the package's, the install going on where they fail, the Matches read by
   the version before thrown away by an install and by the package's, nothing done by the package's
   removal in an upgrade, the package's description;
-- **the self-update** - `tools/test-self-update.py`, 53 checks, as os-blocklists has it, and a
-  repository with no release said as none, not as a failure;
+- **the self-update** - `tools/test-self-update.py`, 67 checks, as os-blocklists has it, and a
+  repository with no release said as none, not as a failure - only where GitHub's page of the latest
+  release leads to the list of releases itself; a redirect to a release's page, to anywhere else or with
+  no Location, a 200 or no answer leave the release said as not signed yet;
 - **the strings** - `tools/check-strings.py`: each of the 128 strings the GUI shows (118 on the page, 8 in
   the form, 10 in the model, 3 in the menu, 2 in the privileges, 2 in the PHP) is in `source.json`, and
   all 128 have their Arabic in opnsense-arabic's catalogue (its main of 2026-11-30), none unused;
