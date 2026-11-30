@@ -12,9 +12,12 @@ in one row, a blocked one Blocked.
 
 Only alerts count (event_type alert): the drop record Suricata adds for a connection it drops ("drop" in eve.json,
 alerts: yes) is the same match again. What a row carries from the connection - the host, the address, the file's
-name - is what the network sent: a page shows it as text, never as markup. The answer of the last reading is kept
-with the size and the time of eve.json (/var/db/os-filetypes/matches.json), so a second reading of an unchanged log -
-the status card, then the grid - does not read it again. Never fails its caller: one JSON answer, exit 0.
+name - is what the network sent: a page shows it as text, never as markup. Where Suricata did not see the request -
+the response of a connection already open when it started - libhtp names its URI "/libhtp::request_uri_not_seen",
+and Suricata logs that as the URL and as the file's name: it is neither, and the row carries no URL and no name.
+The answer of the last reading is kept with the size and the time of eve.json (/var/db/os-filetypes/matches.json),
+so a second reading of an unchanged log - the status card, then the grid - does not read it again. Never fails its
+caller: one JSON answer, exit 0.
 """
 
 import calendar
@@ -31,6 +34,8 @@ LIMIT = 500             # alerts read at the most, the newest first
 QUERY_TIMEOUT = 40      # seconds the alerts query may take: it reads eve.json from its end
 CACHE = 'matches.json'
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
+# libhtp's URI for a request it did not see, which Suricata logs as the URL and as the file's name
+NOT_SEEN = 'libhtp::request_uri_not_seen'
 
 
 def sid_filter(catalogue):
@@ -65,6 +70,11 @@ def clean(value, most=300):
     return CONTROL.sub(' ', str(value if value is not None else ''))[:most]
 
 
+def seen(value):
+    """A URL or a file's name as Suricata logged it; None for libhtp's name of a request it did not see."""
+    return None if str(value if value is not None else '').strip().lstrip('/') == NOT_SEEN else value
+
+
 def port(value):
     try:
         return int(value)
@@ -93,8 +103,8 @@ def rows_of(data, catalogue):
             key = 'at %s' % record.get('filepos')
         http = record.get('http') if isinstance(record.get('http'), dict) else {}
         files = record.get('files') if isinstance(record.get('files'), list) else []
-        named = files[0].get('filename') if files and isinstance(files[0], dict) else None
-        url = clean(http.get('url'))
+        named = seen(files[0].get('filename')) if files and isinstance(files[0], dict) else None
+        url = clean(seen(http.get('url')))
         row = groups.get(key)
         if row is None:
             row = {'id': key, 'time': None, 'stamp': clean(record.get('timestamp'), 40), 'types': [], 'matched': [],

@@ -10,10 +10,11 @@ What is checked: the query as configd is asked it - the limit, the offset, the f
 block's ids alone, the current log; the lab's three cases (2026-11-19): a file matched by its content and its
 extension in one row, a document with macros matched by Office's content and its own extension in one row of two
 types, a blocked file Blocked and its drop record not counted again; another file's alert in the answer left out;
-the network's text kept as text, its control characters out and its length bounded; today and blocked today by the
-firewall's clock; more when the answer had more; the answer kept and read again while eve.json has not changed, and
-asked again once it has; and every answer that is no object - an empty list, nothing, an error text, a timeout -
-said, with no row.
+the network's text kept as text, its control characters out and its length bounded; libhtp's placeholder for the URI
+of a request Suricata did not see given as no URL and no file's name (the lab's row, 2026-11-29); today and blocked
+today by the firewall's clock; more when the answer had more; the answer kept and read again while eve.json has not
+changed, and asked again once it has; and every answer that is no object - an empty list, nothing, an error text, a
+timeout - said, with no row.
 
     python3 tools/test-matches.py"""
 import io
@@ -125,6 +126,22 @@ row = got['rows'][0]
 check('what the network sent kept as text: control characters out, at most 300 characters, the file\'s own name',
       (len(row['url']) <= 300, '\x01' in row['url'] or '\x1b' in row['url'], row['url'].startswith('/x.exe?<img'),
        row['file']), (True, False, True, 'résumé .exe'))
+
+# the lab's row (2026-11-29, the second XGS 3300): a docx in a connection already open when Suricata started, its
+# request not seen - libhtp's placeholder for its URI logged as the URL and as the file's name
+NOT_SEEN = '/libhtp::request_uri_not_seen'
+eve('{"event_type": "alert"}\n' * 4)
+box.answers[('ids', 'query', 'alerts')] = answer([
+    alert(1717301, flow=13, url=NOT_SEEN, files=[{'filename': NOT_SEEN}]),
+    alert(1717301, flow=14, url=NOT_SEEN),
+    alert(1717311, flow=15, url='/libhtp::request_uri_not_seen.docx'),
+])
+status, got = run()
+check('a request Suricata did not see: no URL and no file\'s name, not libhtp\'s placeholder for them; the host kept, '
+      'and a name that only holds its text kept as it is',
+      [(r['url'], r['file'], r['host']) for r in got['rows']],
+      [('', '', '192.0.2.2'), ('', '', '192.0.2.2'),
+       ('/libhtp::request_uri_not_seen.docx', 'libhtp::request_uri_not_seen.docx', '192.0.2.2')])
 
 for name, given in (('an empty list', []), ('nothing', ''), ('an error text', 'Action not found'),
                     ('an object without rows', {'error': 'x'}), ('a timeout', None)):

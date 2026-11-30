@@ -13,10 +13,11 @@ take, is left out by a stand-in.
 
 What is checked is what the scripts do: which files are laid down with which modes, where the menu goes, that
 nothing is copied when a file has a syntax error, configd told, the page's Apply run - on or off as the settings
-say - the page as PHP compiled it thrown away and no other page's, configd's four actions; the removal taking the
-rules out of the Intrusion Detection before anything else, and the rules file out and its rules reloaded where
-configd did not do it; nothing of the plugin left by the removal and by the package's; and nothing done by the
-package's removal in an upgrade.
+say - the page as PHP compiled it thrown away and no other page's, the Matches read by the version before thrown
+away and the last Apply's answer kept, by the installer and by the package's, configd's four actions; the removal
+taking the rules out of the Intrusion Detection before anything else, and the rules file out and its rules reloaded
+where configd did not do it; nothing of the plugin left by the removal and by the package's; and nothing done by
+the package's removal in an upgrade.
 
     python3 tools/test-install.py"""
 import os
@@ -238,10 +239,14 @@ with tempfile.TemporaryDirectory() as tmp:
     # install.sh again, the plugin on and os-xgs-npu there
     box.write(box.fake + XGS, '<menu/>')
     box.write(box.enabled, '')
+    box.write(box.fake + STATE + '/apply.json', '{}')
+    box.write(box.fake + STATE + '/matches.json', '{}')
     box.forget()
     rc, out = box.run('install/install.sh')
     check('install.sh with os-xgs-npu, the plugin on: XGS > File Types (on)',
           (rc, out.strip().splitlines()[-1:], box.read(MENU)), (0, ['File Types installed: XGS > File Types (on)'], menu_xgs))
+    check('install.sh again: the Matches read by the version before thrown away, the last Apply\'s answer kept',
+          box.there([STATE + '/matches.json', STATE + '/apply.json']), [STATE + '/apply.json'])
     os.remove(box.enabled)
 
     # uninstall.sh: the rules out of the Intrusion Detection first, then nothing of the plugin left
@@ -302,6 +307,8 @@ with tempfile.TemporaryDirectory() as tmp:
     box.write(box.fake + '/usr/local/etc/rc.d/configd', '#!/bin/sh\nservice configd "$@"\n', 0o755)
     for path in COMPILED:
         box.write(box.fake + path, 'cached')
+    box.write(box.fake + STATE + '/apply.json', '{}')
+    box.write(box.fake + STATE + '/matches.json', '{}')
     box.forget()
     rc, out = box.run('pkg/post-install.sh')
     check('post-install.sh: the menu placed, said, off', (rc, box.read(MENU) == menu_own, out.strip().splitlines()[-1]),
@@ -310,6 +317,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-install.sh: configd, the page\'s Apply; the compiled page thrown away; the state directory',
           (box.called(), box.there(COMPILED), box.mode(STATE)),
           (['service configd restart', 'configctl filetypes apply'], [], 0o750))
+    check('post-install.sh: the Matches read by the version before thrown away, the last Apply\'s answer kept',
+          box.there([STATE + '/matches.json', STATE + '/apply.json']), [STATE + '/apply.json'])
     box.forget()
     rc, out = box.run('pkg/pre-deinstall.sh', env={'PKG_UPGRADE': 'true'})
     check('pre-deinstall.sh in an upgrade: nothing done', (rc, box.called()), (0, []))

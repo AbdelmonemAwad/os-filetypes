@@ -44,8 +44,10 @@ chmod 644 /usr/local/opnsense/scripts/filetypes/common.py /usr/local/opnsense/sc
 # Detection where it is not. place-menu.sh writes the menu file and says which it chose: "xgs" or "own".
 WHERE=$(/usr/local/opnsense/scripts/filetypes/place-menu.sh)
 
-# the last Apply's answer, the matches read, the lock: root's alone
+# the last Apply's answer, the matches read, the lock: root's alone. The Matches read as the version
+# before made them, kept until eve.json changes, are thrown away: an update's are its own.
 install -d -o root -g wheel -m 0750 /var/db/os-filetypes
+rm -f /var/db/os-filetypes/matches.json
 install -d -m 0755 /usr/local/share/os-filetypes
 
 # reload configd actions, menu and ACL caches

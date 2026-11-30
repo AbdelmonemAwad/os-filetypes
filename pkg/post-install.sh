@@ -12,6 +12,8 @@ if [ -f /usr/local/etc/rc.d/configd ]; then
 fi
 
 install -d -o root -g wheel -m 0750 /var/db/os-filetypes
+# the Matches read as the version before made them, kept until eve.json changes: an upgrade's are its own
+rm -f /var/db/os-filetypes/matches.json
 
 if [ -f /usr/local/opnsense/mvc/script/run_migrations.php ]; then
 	/usr/local/opnsense/mvc/script/run_migrations.php OPNsense/FileTypes

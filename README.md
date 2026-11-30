@@ -63,7 +63,9 @@ page:
   signature ids another file's;
 - **the matches** - the Intrusion Detection's alerts of these rules, read as its Alerts page reads them
   (`configctl ids query alerts`, filtered to the plugin's ids), the newest 500, one row a file: a file
-  matched by its content and by its extension is one row, a blocked one Blocked;
+  matched by its content and by its extension is one row, a blocked one Blocked; a file whose request
+  Suricata did not see - in a connection already open when it started - has no URL and no name there, not
+  libhtp's placeholder for them (`/libhtp::request_uri_not_seen`);
 - **what the box does with it** - the cards say whether the Intrusion Detection is on, in IDS or IPS mode,
   and whether Suricata runs, with its last error since it last started where it should run and does not;
   where os-xgs-npu is installed, its own answer whether Suricata sees each connection past its first
@@ -176,10 +178,11 @@ node 24 (pyflakes under Python 3.11):
   changed by a policy, turned off in Rules, not installed yet, refused at a reload or a start and still
   said after an Apply that asked nothing; By content or By extension saved and not applied; a rule of
   another file inside the block;
-- **the matches** - `tools/test-matches.py`, 21 checks: the query as Alerts asks it, its filter holding the
+- **the matches** - `tools/test-matches.py`, 22 checks: the query as Alerts asks it, its filter holding the
   block's ids alone; one row a file, the drop record not counted again, another file's alert left out; the
-  network's text kept as text; today by the firewall's clock; the answer kept while eve.json does not
-  change; every answer that is no object said;
+  network's text kept as text, and libhtp's placeholder for a request not seen given as no URL and no name;
+  today by the firewall's clock; the answer kept while eve.json does not change; every answer that is no
+  object said;
 - **the model and the page's API** - `tools/test-model.php`, 5 checks, and `tools/test-mvc.php`, 30, with
   stand-ins of OPNsense's MVC: every type in types.json's order with its row or the defaults; a type's
   dialog, its name the type's whatever is posted; a type types.json has not refused, nor an id ending in a
@@ -189,12 +192,13 @@ node 24 (pyflakes under Python 3.11):
   formatters, In force in each case - never "as set" for a change not applied, a reload not loaded, a rule
   refused or one not written; Block not offered in the dialog where it would not block; the Matches grid,
   what the network sent never put into an attribute; Apply from each tab and the line it leaves;
-- **the installation** - `tools/test-install.py`, 33 checks in a temporary root: every file laid down with
+- **the installation** - `tools/test-install.py`, 35 checks in a temporary root: every file laid down with
   its mode and taken away by the removal and by the package's, the rules taken out of the Intrusion
   Detection first - by the plugin's script, or where configd did not, by the Intrusion Detection's own
   reload run directly, the file, its installed copy or its line left - the menu at XGS 65 or under
-  Services: Intrusion Detection, nothing copied with a syntax error, nothing done by the package's removal
-  in an upgrade, the package's description;
+  Services: Intrusion Detection, nothing copied with a syntax error, the Matches read by the version
+  before thrown away by an install and by the package's, nothing done by the package's removal in an
+  upgrade, the package's description;
 - **the self-update** - `tools/test-self-update.py`, 53 checks, as os-blocklists has it, and a
   repository with no release said as none, not as a failure;
 - **the strings** - `tools/check-strings.py`: each of the 123 strings the GUI shows is in `source.json`;
