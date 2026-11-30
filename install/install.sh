@@ -58,6 +58,14 @@ rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cac
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_filetypes_*' -delete 2> /dev/null || true
 
+# The model's migrations, as pkg/post-install.sh runs them. Without them, after an install or an update
+# from a copy of this repository - the way XGS: Updates' Plugins tab and the self-update install a release -
+# a save of the page wrote the settings' section as version 0.0.0 while the model is 1.0.0 (2026-11-29, the
+# second XGS 3300), and a migration a later version brings would never run there.
+if [ -x /usr/local/opnsense/mvc/script/run_migrations.php ]; then
+    /usr/local/opnsense/mvc/script/run_migrations.php OPNsense/FileTypes > /dev/null || true
+fi
+
 # What the page's Apply does: the rules the settings make written into the Intrusion Detection's rule
 # directory - none while off, the file taken out then - and its rules reloaded where that changed them, so an
 # update with new types takes them at once.

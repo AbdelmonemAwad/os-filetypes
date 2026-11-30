@@ -192,13 +192,14 @@ node 24 (pyflakes under Python 3.11):
   formatters, In force in each case - never "as set" for a change not applied, a reload not loaded, a rule
   refused or one not written; Block not offered in the dialog where it would not block; the Matches grid,
   what the network sent never put into an attribute; Apply from each tab and the line it leaves;
-- **the installation** - `tools/test-install.py`, 35 checks in a temporary root: every file laid down with
+- **the installation** - `tools/test-install.py`, 38 checks in a temporary root: every file laid down with
   its mode and taken away by the removal and by the package's, the rules taken out of the Intrusion
   Detection first - by the plugin's script, or where configd did not, by the Intrusion Detection's own
   reload run directly, the file, its installed copy or its line left - the menu at XGS 65 or under
-  Services: Intrusion Detection, nothing copied with a syntax error, the Matches read by the version
-  before thrown away by an install and by the package's, nothing done by the package's removal in an
-  upgrade, the package's description;
+  Services: Intrusion Detection, nothing copied with a syntax error, the model's migrations run by an
+  install and an update as by the package's, the install going on where they fail, the Matches read by
+  the version before thrown away by an install and by the package's, nothing done by the package's
+  removal in an upgrade, the package's description;
 - **the self-update** - `tools/test-self-update.py`, 53 checks, as os-blocklists has it, and a
   repository with no release said as none, not as a failure;
 - **the strings** - `tools/check-strings.py`: each of the 123 strings the GUI shows is in `source.json`;
@@ -245,8 +246,9 @@ sh install/install.sh
 
 It checks the PHP with `php -l` and the Python with `py_compile` before anything is copied, copies `src/`
 onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Services: Intrusion
-Detection without), tells configd, and runs the page's Apply - off by default, so a first install writes no
-rule. Safe to run again: the settings in config.xml are kept, and an update with the plugin on writes the
+Detection without), tells configd, runs the model's migrations as the package's post-install does
+(`run_migrations.php OPNsense/FileTypes`), and runs the page's Apply - off by default, so a first install
+writes no rule. Safe to run again: the settings in config.xml are kept, and an update with the plugin on writes the
 rules again. No package is needed beside it: Suricata, Python and PHP are OPNsense's own.
 
 `sh install/uninstall.sh` takes the rules file out of the Intrusion Detection's rule directory and reloads

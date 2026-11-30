@@ -12,12 +12,13 @@ a prefix, which a stand-in gives GNU's mktemp; and install's -o root -g wheel, w
 take, is left out by a stand-in.
 
 What is checked is what the scripts do: which files are laid down with which modes, where the menu goes, that
-nothing is copied when a file has a syntax error, configd told, the page's Apply run - on or off as the settings
-say - the page as PHP compiled it thrown away and no other page's, the Matches read by the version before thrown
-away and the last Apply's answer kept, by the installer and by the package's, configd's four actions; the removal
-taking the rules out of the Intrusion Detection before anything else, and the rules file out and its rules reloaded
-where configd did not do it; nothing of the plugin left by the removal and by the package's; and nothing done by
-the package's removal in an upgrade.
+nothing is copied when a file has a syntax error, configd told, the model's migrations run by the installer as by
+the package's - an install not stopped where they fail or OPNsense has none - and after them the page's Apply,
+on or off as the settings say; the page as PHP compiled it thrown away and no other page's, the
+Matches read by the version before thrown away and the last Apply's answer kept, by the installer and by the
+package's, configd's four actions; the removal taking the rules out of the Intrusion Detection before anything
+else, and the rules file out and its rules reloaded where configd did not do it; nothing of the plugin left by the
+removal and by the package's; and nothing done by the package's removal in an upgrade.
 
     python3 tools/test-install.py"""
 import os
@@ -47,6 +48,8 @@ CACHES = ['/var/lib/php/tmp/opnsense_menu_cache.xml', '/var/lib/php/tmp/opnsense
 COMPILED = ['/var/lib/php/cache/_usr_local_opnsense_mvc_app_views_OPNsense_FileTypes_index.volt.php',
             '/var/lib/php/cache/_usr_local_opnsense_mvc_app_views_opnsense_filetypes_credit.volt.php']
 OTHER = '/var/lib/php/cache/_usr_local_opnsense_mvc_app_views_OPNsense_IDS_index.volt.php'
+MIGRATIONS = '/usr/local/opnsense/mvc/script/run_migrations.php'
+MIGRATED = 'run_migrations.php OPNsense/FileTypes'
 COMMIT = '0123456789abcdef0123456789abcdef01234567'
 
 failures = 0
@@ -204,7 +207,8 @@ with tempfile.TemporaryDirectory() as tmp:
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write(kept)
 
-    # install.sh, a fresh install
+    # install.sh, a fresh install; OPNsense's run_migrations.php a stand-in that writes down how it was called
+    box.write(box.fake + MIGRATIONS, '#!/bin/sh\necho "run_migrations.php $*" >> %s\n' % box.calls, 0o755)
     for path in CACHES + COMPILED + [OTHER]:
         box.write(box.fake + path, 'cached')
     box.write(os.path.join(box.repo, '.source-commit'), COMMIT + ' 2026-11-20T00:00:00+00:00\n')
@@ -217,8 +221,8 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: every file of src/ laid down, and nothing else', laid, source_files())
     check('install.sh: the menu file placed, the caches cleared', (box.read(MENU), box.there(CACHES)), (menu_own, []))
     check('install.sh: the page as PHP compiled it thrown away, no other page\'s', box.there(COMPILED + [OTHER]), [OTHER])
-    check('install.sh: configd restarted, then the page\'s Apply', box.called(),
-          ['service configd restart', 'configctl filetypes apply'])
+    check('install.sh: configd restarted, the model\'s migrations run as the package\'s post-install runs them, '
+          'then the page\'s Apply', box.called(), ['service configd restart', MIGRATED, 'configctl filetypes apply'])
     scripts = '/usr/local/opnsense/scripts/filetypes/'
     check('install.sh: the modes', [box.mode(scripts + p) for p in (
         'make_rules.py', 'status.py', 'matches.py', 'self-update.py', 'place-menu.sh', 'common.py', 'types.json',
@@ -247,6 +251,21 @@ with tempfile.TemporaryDirectory() as tmp:
           (rc, out.strip().splitlines()[-1:], box.read(MENU)), (0, ['File Types installed: XGS > File Types (on)'], menu_xgs))
     check('install.sh again: the Matches read by the version before thrown away, the last Apply\'s answer kept',
           box.there([STATE + '/matches.json', STATE + '/apply.json']), [STATE + '/apply.json'])
+    check('install.sh again, as an update installs: the model\'s migrations run again, before the page\'s Apply',
+          box.called(), ['service configd restart', MIGRATED, 'configctl filetypes apply'])
+    os.remove(box.fake + MIGRATIONS)
+    box.forget()
+    rc, out = box.run('install/install.sh')
+    check('install.sh where OPNsense has no run_migrations.php: installed all the same, the Apply run',
+          (rc, box.called()), (0, ['service configd restart', 'configctl filetypes apply']))
+    box.write(box.fake + MIGRATIONS, '#!/bin/sh\necho "run_migrations.php $*" >> %s\nexit 1\n' % box.calls, 0o755)
+    box.forget()
+    rc, out = box.run('install/install.sh')
+    check('install.sh, the migrations failing: installed all the same, the Apply run, said on',
+          (rc, box.called(), out.strip().splitlines()[-1:]),
+          (0, ['service configd restart', MIGRATED, 'configctl filetypes apply'],
+           ['File Types installed: XGS > File Types (on)']))
+    box.write(box.fake + MIGRATIONS, '#!/bin/sh\necho "run_migrations.php $*" >> %s\n' % box.calls, 0o755)
     os.remove(box.enabled)
 
     # uninstall.sh: the rules out of the Intrusion Detection first, then nothing of the plugin left
@@ -314,9 +333,9 @@ with tempfile.TemporaryDirectory() as tmp:
     check('post-install.sh: the menu placed, said, off', (rc, box.read(MENU) == menu_own, out.strip().splitlines()[-1]),
           (0, True, 'File Types installed: the page is at Services > Intrusion Detection > File Types (off until it is '
                     'turned on in Settings)'))
-    check('post-install.sh: configd, the page\'s Apply; the compiled page thrown away; the state directory',
-          (box.called(), box.there(COMPILED), box.mode(STATE)),
-          (['service configd restart', 'configctl filetypes apply'], [], 0o750))
+    check('post-install.sh: configd, the model\'s migrations, the page\'s Apply; the compiled page thrown away; the '
+          'state directory', (box.called(), box.there(COMPILED), box.mode(STATE)),
+          (['service configd restart', MIGRATED, 'configctl filetypes apply'], [], 0o750))
     check('post-install.sh: the Matches read by the version before thrown away, the last Apply\'s answer kept',
           box.there([STATE + '/matches.json', STATE + '/apply.json']), [STATE + '/apply.json'])
     box.forget()
