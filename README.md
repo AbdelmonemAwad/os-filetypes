@@ -316,7 +316,7 @@ then hardware*, the 136 in IDS mode (pcap) on its control link.
     whole in 3 to 4 ms, their 6 alerts logged as allowed, 3 Matches rows;
   - **removal** - `uninstall.sh` with Suricata running and 47 rules ended 0 in 2.52 to 2.59 s; Suricata
     reloaded without them, nothing of the plugin was left, its settings kept in `config.xml`.
-- **2026-11-30, the three fixes of this code, on the 3300**:
+- **2026-11-30, the three fixes of this code, on the 3300** (03:06-03:16 UTC):
   - **the model's migrations** - a first install wrote the settings at version 1.0.0, with one save of
     `config.xml` (the earlier version wrote none, and a settings save after it wrote 0.0.0); saves through
     the model after the install kept 1.0.0; an install over settings at 0.0.0 moved them to 1.0.0 and kept
@@ -326,6 +326,23 @@ then hardware*, the 136 in IDS mode (pcap) on its control link.
     libhtp's placeholder as its URL and name, now has neither, its type and match kept;
   - **the self-update with no release** - `self-update.py check` answered status none, "no release is
     published yet", exit 0, in 1 s (the earlier version: failed, exit 1).
+- **2026-11-30, the three fixes of this code, on the XGS 136** (14:41-14:46 UTC), from a box with the
+  version of 2026-11-29 installed off, taken away first by its own `uninstall.sh` (ended 0 in 1.32 s, no
+  file, menu entry or configd action left, `config.xml` unchanged), and its settings dropped:
+  - **the model's migrations** - `install.sh` ended 0 in 1.93 s and wrote the settings at version 1.0.0
+    (off, no type set) with one save of `config.xml`; saves through the model after it kept 1.0.0; after
+    a removal the settings stayed at 1.0.0 (the earlier version left 0.0.0); an install over them ended 0
+    in 1.94 s with no save of `config.xml`;
+  - **the Matches, IDS mode (pcap) on the control link** - every type Log and pdf Block: 47 rules (45
+    alert, 2 drop), loaded by the live reload in 1 s, In force as set for all seven types; a pdf (1,355
+    bytes), an exe (4,096) and a docx (819) downloaded whole in 2 to 24 ms, their 6 alerts logged as
+    allowed, 3 new Matches rows (pdf, programs, office) each with its URL and file name, none with an
+    empty URL. Suricata's log held no request it did not see, so that case was shown on the 3300 only;
+  - **removal** - `uninstall.sh` with Suricata running and 47 rules ended 0 in 2.52 s; Suricata reloaded
+    without them, its rule cache held none of the block, and nothing of the plugin was left;
+  - **the self-update with no release** - `self-update.py check` answered status none, "no release is
+    published yet", exit 0 (the earlier version: failed, exit 1), and os-xgs-npu's check named the
+    plugin's self-update as none, with 15 passed, 0 failed and 1 that does not apply to the box.
 
 Not tested, and why:
 
@@ -335,8 +352,6 @@ Not tested, and why:
   running, and starting it needs administrator rights on the lab's PC, which these runs did not have;
 - **IPS on the XGS 136** - blocking was measured on the 3300 only (above, and under
   [Not yet](#not-yet-and-why));
-- **the three fixes on the XGS 136** - it did not answer over the lab's link when they were run; the
-  3300 ran them;
 - **HTTP/2 in cleartext** - the lab has no server for it, and no package was installed for one;
 - **what filemagic costs on the 3300** - it needs sustained traffic between two of the lab's machines,
   which the lab does not run; the 136's figure stands;
