@@ -22,8 +22,12 @@ A policy page for file types - allowed, logged or blocked by type - that writes 
 > release.~~
 >
 > **Written, not released (2026-11-20).** The first part is here: seven file types, an action for each,
-> the Suricata rules written from them, what is in force, and what the rules matched. This code has not
-> run on an appliance yet: what was run is under [What is tested](#what-is-tested).
+> the Suricata rules written from them, what is in force, and what the rules matched. ~~This code has not
+> run on an appliance yet~~: what was run is under [What is tested](#what-is-tested).
+>
+> **Tried on two appliances (2026-11-22 to 2026-11-30).** Installed, its rules loaded into a running
+> Suricata, matched and blocked, and removed on the second XGS 3300 and the XGS 136 - blocking in IPS mode
+> on the second XGS 3300 only; not yet opened in a browser, and not released.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#the-types">The types</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -65,7 +69,11 @@ page:
   (`configctl ids query alerts`, filtered to the plugin's ids), the newest 500, one row a file: a file
   matched by its content and by its extension is one row, a blocked one Blocked; a file whose request
   Suricata did not see - in a connection already open when it started - has no URL and no name there, not
-  libhtp's placeholder for them (`/libhtp::request_uri_not_seen`);
+  libhtp's placeholder for them (`/libhtp::request_uri_not_seen`). Source and Destination are as Suricata's
+  alert gives them, so for a blocked upload the client is the Source. An alert of a signature id the
+  plugin no longer writes (1717201, the zip's text dropped on 2026-11-22) is left out. Only the current
+  `eve.json` is read: once the Intrusion Detection rotates it, the rows before the rotation are gone
+  from the page and from its counts (seen on 2026-11-30, with the rows of the days before in `eve.json.0`);
 - **what the box does with it** - the cards say whether the Intrusion Detection is on, in IDS or IPS mode,
   and whether Suricata runs, with its last error since it last started where it should run and does not;
   where os-xgs-npu is installed, its own answer whether Suricata sees each connection past its first
@@ -120,7 +128,10 @@ download is - and an extension matches the end of that name. So:
   Suricata 8 - a rule's `http` covers HTTP/1 and HTTP/2 - so these rules reach it too; not measured yet, and
   rare, as browsers send HTTP/2 inside TLS.
 - **tell the client** - a blocked download stops before its file arrives and hangs until the client gives
-  up; no reset is sent (measured below).
+  up; no reset is sent. An upload of a type set to Block (a POST) hangs the same way (measured below).
+- **free a transfer already held** - once Suricata has dropped a file's flow it keeps dropping it: a
+  download held by Block stays hung after its type is set to Allow or Log, and only new transfers pass
+  (measured below).
 - **block in IDS mode** - IDS mode listens; a type set to Block is logged there, and the page says so.
 - **see past the first packets of a connection on an XGS appliance without Inspect, then hardware** -
   there the coprocessor takes a connection after its start, and a type set to Block is dropped only when
@@ -131,26 +142,25 @@ download is - and an extension matches the end of that name. So:
 
 ## Not yet, and why
 
-- **the plugin on an appliance and the page in a browser** - everything of this code ran away from an
-  appliance; the lab is to run it on the second XGS 3300, the XGS 136 and a plain OPNsense, with the
-  page's photographs at the end.
+- **the page in a browser** - the plugin ran on two appliances and its page's API was read there (under
+  [What is tested](#what-is-tested)), but the page has not been opened in a browser, in either theme or
+  language, and its photographs are still to be taken on the lab's appliances.
+- **a plain OPNsense** - not installed on one yet.
+- **IPS on the XGS 136** - blocking was measured on the second XGS 3300 only. On the XGS 136 the lab's one
+  client link is its control link, and its Port8 is at MTU 9000, which netmap's emulated adapter refuses;
+  it needs a second client link, Port8 at MTU 2030 or lower, or netmap's native adapter.
 - **Microsoft OOXML not measured** - libmagic's own word (its source), not yet named by Suricata for a
   sample.
 - **rules for SMTP, FTP, SMB and NFS** - not measured, so not written: one rule a protocol for the lab
-  first.
-- **what a blocked download that a policy change lets through again does** - not measured yet.
-- **IPS on the XGS 136** - phase 0 could not run it there: its Port8 is at MTU 9000, which netmap's
-  emulated adapter refuses.
-- **a new file loaded by a live reload, and an Apply while Suricata starts** - phase 0 started Suricata with
-  its file in place, then reloaded a changed one; a first file added to a running Suricata, the follower
-  after a start, and what filemagic costs Suricata's processor are for the lab.
+  first. HTTP/2 in cleartext is not measured either: the lab has no server for it.
 - **a removal while a long Suricata start is under way** - the removal asks once more where the start ended
-  within its 30-s wait; past it, Suricata keeps the plugin's rules until its next reload or restart.
+  within its 30-s wait; past it, Suricata keeps the plugin's rules until its next reload or restart. The
+  lab's starts took 1 to 3 s, so a start longer than the wait was not met.
 
 ## What is tested
 
-On 2026-11-20, from this branch, away from an appliance - the checks, run under Python 3.14, PHP 8.5 and
-node 24 (pyflakes under Python 3.11):
+Away from an appliance - the checks, first on 2026-11-20 and again on 2026-11-29 and 2026-11-30 on this
+code, run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
 
 - **the rules** - `tools/test-rules.py`, 131 checks: types.json as the scripts take it - every sid once
   inside the block, each text and extension of a form a rule takes whole, each text the lab measured in
@@ -202,8 +212,10 @@ node 24 (pyflakes under Python 3.11):
   removal in an upgrade, the package's description;
 - **the self-update** - `tools/test-self-update.py`, 53 checks, as os-blocklists has it, and a
   repository with no release said as none, not as a failure;
-- **the strings** - `tools/check-strings.py`: each of the 123 strings the GUI shows is in `source.json`;
-  32 have their Arabic in opnsense-arabic already, the other 91 wait for it there;
+- **the strings** - `tools/check-strings.py`: each of the 128 strings the GUI shows (118 on the page, 8 in
+  the form, 10 in the model, 3 in the menu, 2 in the privileges, 2 in the PHP) is in `source.json`; 34 have
+  their Arabic in opnsense-arabic already, the other 94 come with its pull request for this plugin, against
+  which all 128 have their Arabic;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), the map of
   the types' texts current (`tools/gen-data-strings.py --check`), `php -l`, `py_compile` and pyflakes,
   `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the page kit (kit).
@@ -231,7 +243,108 @@ the same directory, with thirteen inert samples served over HTTP:
   (2048) < device MTU (9000)"), Suricata did not start, the Intrusion Detection's settings said on all the
   while, and the traffic passed uninspected - the case the page now names.
 
-Not tested: this plugin on an appliance or a plain OPNsense, and the page in a browser.
+On the appliances, this plugin - the second XGS 3300 and the XGS 136, both on OPNsense 26.7.9_1 with
+os-xgs-npu 0.2.0-alpha.1.3 and Suricata 8.0.8. Each time it was installed as an owner installs it: the tree
+copied to the box and `install/install.sh` run, on a box with no copy of the plugin (an earlier lab copy
+taken away first by its own `install/uninstall.sh`). `config.xml` and its backups were kept first and put
+back afterwards, and os-xgs-npu's own check passed on each box (10 passed, 0 failed and 1 that does not
+apply to the box on the 3300; 15, 0 and 1 on the 136). The samples were inert files served over plain
+HTTP from the lab's own machines; the 3300 ran in IPS mode through netmap on a front port with *Inspect,
+then hardware*, the 136 in IDS mode (pcap) on its control link.
+
+- **2026-11-22, an earlier version** - before the zip's text was dropped (below), and before the three
+  fixes of 2026-11-30:
+  - **a first rules file into a running Suricata** - on the 3300, 48 rules with every type Log, written
+    and loaded by the live reload in 1 s, nothing refused; on the 136, 47 rules (after the fix below), the
+    reload complete in 1 s and `suricata -T` with the installed file ending 0;
+  - **every sample** - on the 3300, 19 downloads, 32 alerts, 18 Matches rows, one a file; on the 136, 23
+    downloads, 37 alerts, 22 rows; the documents with macros as Office plus macros, ps1, js and page.com
+    by their extensions;
+  - **a fault found and fixed here** - the text Zip archive never matched a zip and did match the 7-zip
+    sample: in the part Suricata holds, its libmagic names zips of 632, 2,108 and 20,122 bytes as data,
+    and `filemagic` finds Zip archive inside 7-zip archive data. The text was dropped (signature id
+    1717201, never given again); a zip is matched by its extension;
+  - **Block, the 3300** - exe, zip, 7z, pdf and page.com: the response's header and no byte of the file,
+    each download hung until curl gave up at 15 s; uploads (POST) of an exe and a pdf hung the same way,
+    one of a docx was answered at once;
+  - **a policy change during a held download, the 3300** - pdf set to Allow and programs to Log 6 s into
+    two held downloads: both stayed hung to 60 s with no byte, while new downloads of the same files
+    passed at once;
+  - **the rest, the 3300** - an Apply that changes nothing reloaded nothing; a rule set to drop and one
+    turned off in Rules were said by In force, and the traffic followed them; a rule of another file with
+    an id of the block left the plugin's rule out, named on the page; an Apply right after a restart of
+    Suricata was asked again by the follower once Suricata had started, and completed; in IDS mode Block
+    was not offered and a type set to Block was logged only; a rules update with no rule set enabled
+    kept the file loaded; a removal during a restart of Suricata ended in 5.2 s with nothing left;
+  - **the rest, the 136** - in IDS mode, with os-xgs-npu saying the coprocessor takes each connection
+    after its first packets, Block was not offered and a pdf set to Block was downloaded whole and
+    logged; an Apply as Suricata started completed in 1 s (Suricata starts there within a second, so the
+    follower had nothing to ask again); IPS through netmap on Port8 at MTU 9000 was refused by the kernel,
+    Suricata did not run, and the page's status named the error and the port's MTU; a removal with
+    Suricata running ended in 2.5 s with nothing left and its settings kept;
+  - **what filemagic costs, the 136** - a 1 GB download used 1.24 s of Suricata's processor with the 47
+    rules and 1.18 s with the plugin off; 1,000 downloads of 10 KB used 0.78 s and 0.14 s: about 0.6 ms
+    a file.
+- **2026-11-29 and 2026-11-30, the rules of this code** - the code of 2026-11-29 differs from this code
+  only in the three fixes below:
+  - **install** - `install.sh` ended 0 in 1.89 to 2.07 s; the page at XGS > File Types, order 65; 5
+    configd actions; off, so no rule written;
+  - **every type Log, the 3300** - 47 rules, loaded by the live reload in 1 s, nothing refused; 23
+    downloads in 0.004 to 0.066 s, 37 alerts, 22 Matches rows, one a file; the four zips (168 to 20,122
+    bytes) by their extension alone, the 7z by 7-zip archive data and its extension;
+  - **Block, the 3300** - programs, archives and pdf set to Block: 47 rules, 28 alert and 19 drop; eight
+    downloads (exe, two zips, 7z, rar, two pdfs, page.com) got the header and no byte, and hung until curl
+    gave up at 15.00 to 15.02 s; docx, js and apk complete; uploads of an exe and a pdf hung to 15.01 s, one
+    of a docx was answered 501 in 0.013 s;
+  - **a policy change during a held download, the 3300** - pdf set to Allow and programs to Log 6 s into
+    two held downloads (Apply 2 s, 45 rules): both held ended at 60.01 s with no byte; new downloads of the
+    pdfs, the exe and page.com passed in 0.005 to 0.018 s, and the zip, still Block, hung;
+  - **a rules update with a downloaded rule set, both boxes** - SSL Fingerprint Blacklist, 10,957 rules,
+    turned on and the rules downloaded: the plugin's file and its installed copy unchanged by the byte,
+    `installed_rules.yaml` naming the file, the rule cache holding 10,957 rules and the block's (45 on the
+    3300, 47 on the 136), In force unchanged; the plugin's Apply after it reloaded nothing; the rule set
+    turned off and updated again: its file gone, everything of the plugin kept. On the 3300 a zip was
+    still blocked after the update;
+  - **local logging off, the 3300** - an Apply wrote the rules and asked the reload, and said it was not
+    followed; the rules were in force (the pdf passed with its alerts, the zip hung). With logging on again
+    the page says the last reload is not known until the next change: an Apply that changes nothing asks
+    no reload;
+  - **a day's first log, the 136** - an Apply 3 s after Suricata's start had written the day's first file,
+    with `latest.log` still naming the file of the day before: the reload read complete in 1 s from the
+    day's file;
+  - **IDS mode after the updates, the 136** - with pdf set to Block, a pdf, an exe and a docx downloaded
+    whole in 3 to 4 ms, their 6 alerts logged as allowed, 3 Matches rows;
+  - **removal** - `uninstall.sh` with Suricata running and 47 rules ended 0 in 2.52 to 2.59 s; Suricata
+    reloaded without them, nothing of the plugin was left, its settings kept in `config.xml`.
+- **2026-11-30, the three fixes of this code, on the 3300**:
+  - **the model's migrations** - a first install wrote the settings at version 1.0.0, with one save of
+    `config.xml` (the earlier version wrote none, and a settings save after it wrote 0.0.0); saves through
+    the model after the install kept 1.0.0; an install over settings at 0.0.0 moved them to 1.0.0 and kept
+    them; an install over settings at 1.0.0 did not save `config.xml`;
+  - **a request Suricata did not see** - the same 201 alerts read by both versions gave 100 Matches rows
+    each, 99 the same; the one of a connection open across a restart of Suricata, shown before with
+    libhtp's placeholder as its URL and name, now has neither, its type and match kept;
+  - **the self-update with no release** - `self-update.py check` answered status none, "no release is
+    published yet", exit 0, in 1 s (the earlier version: failed, exit 1).
+
+Not tested, and why:
+
+- **the page in a browser** - in both themes and both languages: it waits for the sitting where the
+  page's photographs are taken, signed in to the GUI. Its API was read on the boxes (above);
+- **a plain OPNsense** - install and removal on one: the lab's plain OPNsense virtual machine was not
+  running, and starting it needs administrator rights on the lab's PC, which these runs did not have;
+- **IPS on the XGS 136** - blocking was measured on the 3300 only (above, and under
+  [Not yet](#not-yet-and-why));
+- **the three fixes on the XGS 136** - it did not answer over the lab's link when they were run; the
+  3300 ran them;
+- **HTTP/2 in cleartext** - the lab has no server for it, and no package was installed for one;
+- **what filemagic costs on the 3300** - it needs sustained traffic between two of the lab's machines,
+  which the lab does not run; the 136's figure stands;
+- **a day with Suricata running across midnight and nothing logged after it** - the 136's Suricata was
+  started for the run, so its start wrote the day's first line; the half with `latest.log` on the day
+  before was measured (above);
+- **an update from XGS: Updates** - there is no release yet, and os-xgs-npu does not list this plugin
+  yet.
 
 ## Installation
 
