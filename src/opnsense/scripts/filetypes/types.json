@@ -1,0 +1,116 @@
+{
+ "about": "The file types of the File Types page and the Suricata rules each makes: one rule per text libmagic names the type by (filemagic) and one per extension (fileext), with the signature ids from first to last - a block of 1000 inside 1000000-1999999, which sidallocation.org, the registry Suricata's documentation names, keeps for local rules; each plugin of this family that writes rules takes 1700000 and 1000 times its number in the family's plan, 17 here, so no two take the same ids. A rule's sid never changes once given: Services: Intrusion Detection keeps an owner's change to a rule by its sid. measured is the start of what file -b printed for the lab's sample on the second XGS 3300 (file 5.46, 2026-11-19; the archives' RAR, 7-zip, gzip and cabinet 2026-11-22), and null where no sample was tried. A zip has no text: in the part of a file Suricata holds, libmagic names a zip as data (measured 2026-11-22, zips of 632 to 20,122 bytes), and its rule's text, Zip archive, matched only a 7-zip file, whose name holds it; its sid, 1717201, is not given again. Read by make_rules.py, status.py and matches.py, by library OPNsense/FileTypes/Types.php, and by tools/gen-data-strings.py for the page's map of the names and notes.",
+ "first": 1717000,
+ "last": 1717999,
+ "protocol": "http",
+ "types": [
+  {
+   "id": "programs",
+   "name": "Windows programs and libraries",
+   "note": "By content: PE32, the header of a Windows program or library. An installer package (msi) by its extension only, and com takes a page whose address ends in .com too.",
+   "magic": [
+    {"sid": 1717001, "text": "PE32", "measured": "PE32 executable for MS Windows 0.00 (GUI), Intel i386"}
+   ],
+   "extensions": [
+    {"sid": 1717011, "ext": "exe"},
+    {"sid": 1717012, "ext": "dll"},
+    {"sid": 1717013, "ext": "scr"},
+    {"sid": 1717014, "ext": "com"},
+    {"sid": 1717015, "ext": "cpl"},
+    {"sid": 1717016, "ext": "msi"}
+   ]
+  },
+  {
+   "id": "scripts",
+   "name": "Scripts",
+   "note": "By extension only: libmagic names a script as plain text. js takes the scripts of every page served over HTTP too.",
+   "magic": [],
+   "extensions": [
+    {"sid": 1717111, "ext": "js"},
+    {"sid": 1717112, "ext": "jse"},
+    {"sid": 1717113, "ext": "vbs"},
+    {"sid": 1717114, "ext": "vbe"},
+    {"sid": 1717115, "ext": "ps1"},
+    {"sid": 1717116, "ext": "bat"},
+    {"sid": 1717117, "ext": "cmd"},
+    {"sid": 1717118, "ext": "hta"},
+    {"sid": 1717119, "ext": "wsf"},
+    {"sid": 1717120, "ext": "lnk"}
+   ]
+  },
+  {
+   "id": "archives",
+   "name": "Archives",
+   "note": "By content: RAR, 7-zip, gzip and cabinet. A zip and a disk image (iso) by their extensions only: libmagic names a zip as data in the part of it Suricata holds.",
+   "magic": [
+    {"sid": 1717202, "text": "RAR archive data", "measured": "RAR archive data"},
+    {"sid": 1717203, "text": "7-zip archive data", "measured": "7-zip archive data, version 0.4"},
+    {"sid": 1717204, "text": "gzip compressed data", "measured": "gzip compressed data, max compression, from Unix"},
+    {"sid": 1717205, "text": "Microsoft Cabinet archive data", "measured": "Microsoft Cabinet archive data, 2048 bytes, at 0x2c"}
+   ],
+   "extensions": [
+    {"sid": 1717211, "ext": "zip"},
+    {"sid": 1717212, "ext": "rar"},
+    {"sid": 1717213, "ext": "7z"},
+    {"sid": 1717214, "ext": "gz"},
+    {"sid": 1717215, "ext": "cab"},
+    {"sid": 1717216, "ext": "iso"}
+   ]
+  },
+  {
+   "id": "office",
+   "name": "Office 2007+ documents",
+   "note": "By content: Word, Excel and PowerPoint 2007+. libmagic names a document with macros the same, so this type takes those too.",
+   "magic": [
+    {"sid": 1717301, "text": "Microsoft Word 2007+", "measured": "Microsoft Word 2007+"},
+    {"sid": 1717302, "text": "Microsoft Excel 2007+", "measured": "Microsoft Excel 2007+"},
+    {"sid": 1717303, "text": "Microsoft PowerPoint 2007+", "measured": "Microsoft PowerPoint 2007+"},
+    {"sid": 1717304, "text": "Microsoft OOXML", "measured": null}
+   ],
+   "extensions": [
+    {"sid": 1717311, "ext": "docx"},
+    {"sid": 1717312, "ext": "xlsx"},
+    {"sid": 1717313, "ext": "pptx"}
+   ]
+  },
+  {
+   "id": "macros",
+   "name": "Office documents with macros",
+   "note": "By extension only: libmagic names a document with macros as its plain form, so one renamed passes unless Office 2007+ documents are set too.",
+   "magic": [],
+   "extensions": [
+    {"sid": 1717411, "ext": "docm"},
+    {"sid": 1717412, "ext": "dotm"},
+    {"sid": 1717413, "ext": "xlsm"},
+    {"sid": 1717414, "ext": "xltm"},
+    {"sid": 1717415, "ext": "xlam"},
+    {"sid": 1717416, "ext": "pptm"},
+    {"sid": 1717417, "ext": "potm"},
+    {"sid": 1717418, "ext": "ppsm"},
+    {"sid": 1717419, "ext": "ppam"}
+   ]
+  },
+  {
+   "id": "pdf",
+   "name": "PDF documents",
+   "note": "By content and by extension.",
+   "magic": [
+    {"sid": 1717501, "text": "PDF document", "measured": "PDF document, version 1.4, 1 page(s)"}
+   ],
+   "extensions": [
+    {"sid": 1717511, "ext": "pdf"}
+   ]
+  },
+  {
+   "id": "android",
+   "name": "Android packages",
+   "note": "By content and by extension.",
+   "magic": [
+    {"sid": 1717601, "text": "Android package", "measured": "Android package (APK), with AndroidManifest.xml"}
+   ],
+   "extensions": [
+    {"sid": 1717611, "ext": "apk"}
+   ]
+  }
+ ]
+}

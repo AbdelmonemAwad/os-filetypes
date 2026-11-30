@@ -1,0 +1,17 @@
+File Types sets, for each type of file - Windows programs and
+libraries, scripts, archives, Office 2007+ documents, Office documents
+with macros, PDF documents and Android packages - whether OPNsense's
+Intrusion Detection allows, logs or blocks it, and writes the Suricata
+rules for it: one for each text libmagic names the type by, one for each
+of its extensions. The rules go into the Intrusion Detection's rule
+directory, where its policies act on them as on any other, and are
+reloaded live at Apply. The rules are written for HTTP. Block drops a
+file in IPS mode only; a file in HTTPS or QUIC is not seen. Off by
+default.
+
+Plugin Changelog
+================
+
+1.0.0
+
+* Initial release

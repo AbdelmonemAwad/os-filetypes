@@ -1,6 +1,6 @@
 # Working on this
 
-A plugin, planned: A policy page for file types - allowed, logged or blocked by type - that writes Suricata rules for OPNsense's intrusion detection.
+A plugin, written, not released: a policy page for file types - allowed, logged or blocked by type - that writes Suricata rules for OPNsense's intrusion detection. Its first part is seven types, their rules, what of them is in force and what they matched; rules for protocols other than HTTP come later.
 
 It is one part of the [os-xgs-npu](https://github.com/AbdelmonemAwad/os-xgs-npu) project, and works the same way.
 

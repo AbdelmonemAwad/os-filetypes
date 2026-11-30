@@ -1,0 +1,12 @@
+<!--
+    SPDX-License-Identifier: BSD-2-Clause
+    Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+-->
+<form>
+    <field>
+        <id>filetypes.general.enabled</id>
+        <label>Enable</label>
+        <type>checkbox</type>
+        <help>Write the rules of the types set to Log or Block for the Intrusion Detection, and reload its rules at Apply. Off by default. Off, the rules file is taken out and no file is logged or blocked by its type; the types keep what they are set to.</help>
+    </field>
+</form>
