@@ -22,6 +22,17 @@ if [ -f /usr/local/etc/suricata/rules/os-filetypes.rules ] || \
     /usr/local/opnsense/scripts/suricata/installRules.py > /dev/null 2>&1 && pkill -USR2 suricata > /dev/null 2>&1 || true
 fi
 
+# selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# The self-check (selfcheck.py): a run still going stopped, and its hooks, its hourly look and its line in
+# OPNsense's status removed by their own names. The bracket keeps the pattern from matching a shell that
+# carries this text.
+/bin/pkill -f '/usr/local/opnsense/scripts/[f]iletypes/selfcheck' 2> /dev/null || true
+rm -f /usr/local/etc/rc.syshook.d/start/50-filetypes-selfcheck \
+    /usr/local/etc/rc.syshook.d/update/50-filetypes-selfcheck \
+    /usr/local/etc/cron.d/filetypes-selfcheck \
+    /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/FileTypesSelfCheckStatus.php
+# selfcheck: end
+
 # the actions, then everything else src/ lays down
 rm -f /usr/local/opnsense/service/conf/actions.d/actions_filetypes.conf
 rm -rf /usr/local/opnsense/scripts/filetypes

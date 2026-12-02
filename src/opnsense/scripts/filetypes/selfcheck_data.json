@@ -1,0 +1,161 @@
+{
+ "kit": 1,
+ "opnsense": [
+  {
+   "entry": "/usr/local/etc/rc.configure_plugins",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/rc.d/configd",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/mvc/script/run_migrations.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/firmware/register.php",
+   "part": null,
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/suricata/installRules.py",
+   "part": "rules",
+   "section": "files"
+  },
+  {
+   "entry": "/usr/local/etc/suricata/rules",
+   "part": "rules",
+   "section": "runtime"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiControllerBase::searchRecordsetBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::getModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::searchRecordsetBase",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\ApiMutableModelControllerBase::validateAndSave",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\BaseModel::performValidation",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\ArrayField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\BooleanField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\FieldTypes\\OptionField",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::getForm",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\IndexController::indexAction",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Base\\Messages\\Message",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "OPNsense\\Core\\Backend::configdRun",
+   "part": null,
+   "section": "classes"
+  },
+  {
+   "entry": "ids query alerts",
+   "part": null,
+   "section": "configd"
+  },
+  {
+   "entry": "ids query rules",
+   "part": null,
+   "section": "configd"
+  },
+  {
+   "entry": "ids reload",
+   "part": "rules",
+   "section": "configd"
+  },
+  {
+   "entry": "ids status",
+   "part": null,
+   "section": "configd"
+  }
+ ],
+ "own": [
+  "/usr/local/etc/cron.d/filetypes-selfcheck",
+  "/usr/local/etc/rc.syshook.d/start/50-filetypes-selfcheck",
+  "/usr/local/etc/rc.syshook.d/update/50-filetypes-selfcheck",
+  "/usr/local/opnsense/mvc/app/library/OPNsense/System/Status/FileTypesSelfCheckStatus.php",
+  "/usr/local/opnsense/scripts/filetypes/safemode.py",
+  "/usr/local/opnsense/scripts/filetypes/selfcheck.py",
+  "/usr/local/opnsense/scripts/filetypes/selfcheck_core.py",
+  "/usr/local/opnsense/scripts/filetypes/selfcheck_data.json",
+  "/usr/local/opnsense/scripts/filetypes/selfcheck_probe.php",
+  "/usr/local/opnsense/service/conf/actions.d/actions_filetypes.conf"
+ ],
+ "parts": {
+  "rules": "the file type rules"
+ },
+ "plugin": "os-filetypes",
+ "record": "/var/db/os-filetypes/selfcheck.json",
+ "services": true,
+ "state_dir": "/var/db/os-filetypes",
+ "tag": "filetypes",
+ "title": "File Types"
+}

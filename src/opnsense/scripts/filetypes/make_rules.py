@@ -64,6 +64,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common                                                            # noqa: E402
+import safemode                                                          # noqa: E402
 
 # The page's Apply waits 120 s for configd: the reload, Suricata's state (10 s), the wait and the follower's start
 # (5 s) stay inside it together.
@@ -81,11 +82,12 @@ HEADER = (
 )
 
 
-def made(conf, catalogue):
+def made(conf, catalogue, safe=True):
     """Every rule the settings make, in the catalogue's order: [{'sid', 'action', 'keyword', 'value', 'type', 'kind'
-    ('content' or 'extension'), 'line'}]."""
+    ('content' or 'extension'), 'line'}]. None while the self-check has the rules off (selfcheck.py), unless safe is
+    False - the self-check's own look at what they would be."""
     rules = []
-    if not conf['enabled']:
+    if not conf['enabled'] or (safe and safemode.off('rules')):
         return rules
     protocol = catalogue['protocol']
     for kind in catalogue['types']:

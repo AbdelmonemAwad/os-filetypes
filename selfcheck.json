@@ -1,0 +1,27 @@
+{
+ "selfcheck": 1,
+ "plugin": "os-filetypes",
+ "scripts": "filetypes",
+ "tag": "filetypes",
+ "title": "File Types",
+ "location": "/ui/filetypes",
+ "status": "FileTypesSelfCheck",
+ "parts": {
+  "rules": {
+   "name": "the file type rules",
+   "label": "File type rules",
+   "off": "The plugin's rules file is taken out of the Intrusion Detection's rules, which are reloaded without it: no file is logged or dropped for its type, and the rest of the Intrusion Detection goes on.",
+   "looks": "Suricata still taking the keywords the rules are written with (filemagic, fileext), its last reload refusing none of them, and the Intrusion Detection's rule paths, installRules.py and configd actions the rules go through."
+  }
+ },
+ "contract": {
+  "files:/usr/local/opnsense/scripts/suricata/installRules.py": "rules",
+  "configd:ids reload": "rules",
+  "runtime:/usr/local/etc/suricata/rules": "rules"
+ },
+ "skip": [
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_dialog.volt",
+  "files:/usr/local/opnsense/mvc/app/views/layout_partials/base_form.volt"
+ ],
+ "models": []
+}

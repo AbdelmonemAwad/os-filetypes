@@ -233,12 +233,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check('install.sh: the commit recorded for the self-update',
           '"commit": "%s"' % COMMIT in (box.read(SHARE + '/installed.json') or ''), True)
     actions = box.read('/usr/local/opnsense/service/conf/actions.d/actions_filetypes.conf')
-    check('configd\'s actions: status, apply, matches, follow, remove, each the script that answers it',
+    check('configd\'s actions: status, apply, matches, follow, remove and the self-check\'s, each the script that answers it',
           re.findall(r'^\[(\w+)\]\ncommand:(\S+(?: --\w+)?)$', actions, re.M),
           [('status', scripts + 'status.py'), ('apply', scripts + 'make_rules.py'), ('matches', scripts + 'matches.py'),
-           ('follow', scripts + 'make_rules.py --follow'), ('remove', scripts + 'make_rules.py --remove')])
+           ('follow', scripts + 'make_rules.py --follow'), ('remove', scripts + 'make_rules.py --remove'),
+           ('selfcheck', scripts + 'selfcheck.py')])
     check('configd\'s actions: each errors:no and type:script_output',
-          (len(re.findall(r'^errors:no$', actions, re.M)), len(re.findall(r'^type:script_output$', actions, re.M))), (5, 5))
+          (len(re.findall(r'^errors:no$', actions, re.M)), len(re.findall(r'^type:script_output$', actions, re.M))), (6, 6))
 
     # install.sh again, the plugin on and os-xgs-npu there
     box.write(box.fake + XGS, '<menu/>')
