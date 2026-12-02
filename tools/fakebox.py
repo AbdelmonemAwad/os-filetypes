@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-filetypes (https://github.com/AbdelmonemAwad/os-filetypes). Any copy, port, translation
+# or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """A firewall's few places in a temporary directory, for the tests of the plugin's scripts.
 
 The scripts' modules are imported from src/ and every path of common.py is pointed into the directory: config.xml,
