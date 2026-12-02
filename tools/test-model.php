@@ -3,6 +3,9 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+ * Origin: os-filetypes (https://github.com/AbdelmonemAwad/os-filetypes). Any copy, port,
+ * translation or rewrite of this file, by any person or tool, must keep these lines and the
+ * BSD-2-Clause licence text; removing them infringes the author's copyright.
  *
  * The plugin's model (models/OPNsense/FileTypes/FileTypes.php and FileTypes.xml), run as a Save runs it, with
  * stand-ins for what it reaches of OPNsense: BaseModel - an ArrayField's rows, its Add(), its fields' own checks

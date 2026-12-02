@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-filetypes (https://github.com/AbdelmonemAwad/os-filetypes). Any copy, port, translation
+# or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """types.json and make_rules.py: the rules each setting makes, the file they go into, and the reload that makes
 them act - run in a temporary root (tools/fakebox.py) with stand-ins for configctl and Suricata's log.
 

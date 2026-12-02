@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-filetypes (https://github.com/AbdelmonemAwad/os-filetypes). Any copy, port, translation
+# or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """status.py: what the page shows above its tabs and in its Types grid - in a temporary root (tools/fakebox.py),
 with configctl, sysctl and ifconfig answered by stand-ins: `ids status` as rc.d/suricata says it, `ids query rules`
 as core 26.7.9's queryInstalledRules.py answers, `xgs status` as os-xgs-npu's status.py answers.

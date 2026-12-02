@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-filetypes (https://github.com/AbdelmonemAwad/os-filetypes). Any copy, port, translation
+# or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """matches.py: the alerts of the plugin's rules, read as Services: Intrusion Detection: Alerts reads them, one row a
 file - in a temporary root (tools/fakebox.py), with `configctl ids query alerts` answered as core 26.7.9's
 queryAlertLog.py answers it: eve.json's alerts with the alert's sid, action and signature made fields of their own,

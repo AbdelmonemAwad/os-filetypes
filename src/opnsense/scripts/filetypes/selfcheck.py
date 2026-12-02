@@ -1,0 +1,90 @@
+#!/usr/local/bin/python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-filetypes (https://github.com/AbdelmonemAwad/os-filetypes). Any copy, port, translation
+# or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
+"""File Types' self-check: what is its own. The common part - when it runs, the contract read on this firewall,
+the safe mode, the record - is selfcheck_core.py, written here by os-xgs-npu's tools/selfcheck/generate.py from
+selfcheck.json (os-xgs-npu's docs/selfcheck.md).
+
+    selfcheck.py [--after boot|update|install|recheck] [--wait] [--status]
+
+THE PART. "rules": the Suricata rules make_rules.py writes into the Intrusion Detection's rule directory - an
+alert or a drop for each type, by libmagic's name for it (filemagic) and by its extension (fileext). Suricata
+refuses a rule whose keyword it no longer has, and a new Suricata can retire a keyword; refused, the rules
+that remain no longer do what the page says. Off, make_rules.py writes no rule: its file is taken out and the
+rules reloaded, and the rest of the Intrusion Detection goes on.
+
+ITS CHECKS, beside the common one (opnsense-rules):
+  keywords      the installed Suricata still lists filemagic and fileext among its keywords
+                (suricata --list-keywords=csv), where a rule of the plugin's uses them
+  rules-taken   the last reload make_rules.py asked (apply.json) refused none of the file's rules, as Suricata's
+                own log says it (make_rules.outcome()): an error line for the report, switching nothing off -
+                the rules Suricata took still act, and a refusal can be one rule's own
+
+Never fails its caller: prints one JSON object and exits 0 (selfcheck_core.main()).
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import selfcheck_core as core                                            # noqa: E402
+import common                                                            # noqa: E402
+import make_rules                                                        # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SURICATA = '/usr/local/bin/suricata'
+
+
+def wanted():
+    """The rules the settings make, as make_rules.made() makes them, the safe mode not read."""
+    catalogue = common.load_types()
+    conf = common.settings(common.read_config(), catalogue)
+    return [r for r in make_rules.made(conf, catalogue, safe=False)]
+
+
+@core.check('keywords', 'rules')
+def keywords():
+    used = sorted({r['keyword'] for r in wanted()})
+    if not used:
+        return ''
+    if not os.access(SURICATA, os.X_OK):
+        return 'Suricata not there'
+    r = core.run([SURICATA, '--list-keywords=csv'], timeout=60)
+    have = {line.split(';', 1)[0].strip() for line in r.stdout.splitlines() if line.strip()}
+    gone = [k for k in used if k not in have]
+    return 'Suricata no longer has the keyword %s' % ', '.join(gone) if gone else ''
+
+
+@core.check('rules-taken', None, error=True)
+def rules_taken():
+    last = common.read_json('apply.json') or {}
+    record = last.get('last_reload') if isinstance(last.get('last_reload'), dict) else None
+    if record is None or not os.path.exists(common.RULES):
+        return ''
+    refused = make_rules.outcome(record).get('refused') or []
+    if refused:
+        return 'Suricata refused %d of the file\'s rules at the last reload: %s' % (len(refused), refused[0][:160])
+    return ''
+
+
+def in_use():
+    try:
+        return {'rules': bool(wanted())}
+    except Exception:
+        return {}
+
+
+def switch(part, now_off):
+    """make_rules.py's Apply - which reads the record - writes the file or takes it out, and reloads."""
+    if part == 'rules':
+        core.run([core.PYTHON, os.path.join(HERE, 'make_rules.py')], timeout=300)
+
+
+def residue(part):
+    return part == 'rules' and (os.path.exists(common.RULES) or make_rules.installed()[0])
+
+
+if __name__ == '__main__':
+    sys.exit(core.main(sys.argv[1:], sys.modules[__name__]))

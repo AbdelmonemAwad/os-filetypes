@@ -1,6 +1,9 @@
 #!/usr/local/bin/python3
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026 Abdelmonem Awad <eg2@live.com>
+# Origin: os-filetypes (https://github.com/AbdelmonemAwad/os-filetypes). Any copy, port, translation
+# or rewrite of this file, by any person or tool, must keep these lines and the BSD-2-Clause licence
+# text; removing them infringes the author's copyright.
 """What the rules of the File Types page matched, read as Services: Intrusion Detection: Alerts reads it (settled
 point 7): `configctl ids query alerts` - core 26.7.9's queryAlertLog.py over the Intrusion Detection's eve.json, the
 newest first - filtered to this plugin's signature ids, LIMIT alerts at the most. One row a file: the alerts of one
