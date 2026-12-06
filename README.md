@@ -15,7 +15,7 @@
 > install only this project's signed releases. Full notice: [npuforge.org/notice](https://npuforge.org/notice/).
 
 <p align="center">
-  <img alt="status: written, not released" src="https://img.shields.io/badge/status-written%2C%20not%20released-lightgrey.svg?style=flat-square">
+  <a href="https://github.com/AbdelmonemAwad/os-filetypes/releases/latest"><img alt="the newest release" src="https://img.shields.io/github/v/release/AbdelmonemAwad/os-filetypes?sort=semver&amp;style=flat-square&amp;label=release&amp;color=8250df"></a>
   <a href="https://github.com/AbdelmonemAwad/os-filetypes/actions/workflows/checks.yml"><img alt="checks on main" src="https://img.shields.io/github/actions/workflow/status/AbdelmonemAwad/os-filetypes/checks.yml?branch=main&amp;style=flat-square&amp;label=checks"></a>
   <a href="LICENSE"><img alt="licence: BSD-2-Clause" src="https://img.shields.io/badge/licence-BSD--2--Clause-blue.svg?style=flat-square"></a>
   <a href="#what-is-tested"><img alt="OPNsense 26.7" src="https://img.shields.io/badge/OPNsense-26.7-d94f00.svg?style=flat-square"></a>
@@ -31,13 +31,13 @@ A policy page for file types - allowed, logged or blocked by type - that writes 
 > File Types as a plugin of its own. No code has been written or moved into it, and there is no
 > release.~~
 >
-> **Written, not released (2026-11-20).** The first part is here: seven file types, an action for each,
+> ~~**Written, not released (2026-11-20).**~~ **1.0.0, the first release (2026-12-02).** The first part is here: seven file types, an action for each,
 > the Suricata rules written from them, what is in force, and what the rules matched. ~~This code has not
 > run on an appliance yet~~: what was run is under [What is tested](#what-is-tested).
 >
 > **Tried on two appliances (2026-11-22 to 2026-11-30).** Installed, its rules loaded into a running
 > Suricata, matched and blocked, and removed on the second XGS 3300 and the XGS 136 - blocking in IPS mode
-> on the second XGS 3300 only; not yet opened in a browser, and not released.
+> on the second XGS 3300 only; not yet opened in a browser~~, and not released~~.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#the-types">The types</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -369,13 +369,14 @@ Not tested, and why:
 - **a day with Suricata running across midnight and nothing logged after it** - the 136's Suricata was
   started for the run, so its start wrote the day's first line; the half with `latest.log` on the day
   before was measured (above);
-- **an update from XGS: Updates** - there is no release yet, and os-xgs-npu does not list this plugin
-  yet.
+- **an update from XGS: Updates** - ~~there is no release yet~~ 1.0.0 is the first release, and none has
+  come after it to update to; and os-xgs-npu does not list this plugin yet.
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-filetypes`, and there is no
-release yet.
+It is not in the OPNsense plugin repository, so there is no `pkg install os-filetypes`. ~~There is no
+release yet.~~ Its releases, each with its package, are under
+[Releases](https://github.com/AbdelmonemAwad/os-filetypes/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -395,7 +396,7 @@ its rules without it first - through configd, or where configd does not answer, 
 Detection's own reload run directly - then removes the plugin's files, its menu entry, the page as PHP
 compiled it and its state. The settings stay in config.xml.
 
-**From a package**, once there is a release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
@@ -404,8 +405,8 @@ As os-blocklists: taken by hand, to this repository's **releases** - from **XGS:
 tab, where an os-xgs-npu that lists this plugin is installed, or by running
 `/usr/local/opnsense/scripts/filetypes/self-update.py` (`check` to ask). A release is installed only as its
 owner signed it (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only forward,
-by the `install/install.sh` it carries. No cron entry runs it. Until the first release is published, a
-check says "no release is published yet" (status `none`), not a failure.
+by the `install/install.sh` it carries. No cron entry runs it. ~~Until the first release is published,~~ Where no
+release is published, a check says "no release is published yet" (status `none`), not a failure.
 
 ## Where it fits
 
