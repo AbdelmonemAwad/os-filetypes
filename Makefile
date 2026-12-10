@@ -6,7 +6,7 @@
 # text; removing them infringes the author's copyright.
 #
 PLUGIN_NAME=		filetypes
-PLUGIN_VERSION=		1.0.0
+PLUGIN_VERSION=		1.0.1
 PLUGIN_COMMENT=		File types allowed, logged or blocked through Suricata
 PLUGIN_MAINTAINER=	eg2@live.com
 
