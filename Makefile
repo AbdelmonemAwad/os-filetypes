@@ -10,7 +10,7 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
 PLUGIN_NAME=		filetypes
-PLUGIN_VERSION=		1.0.1
+PLUGIN_VERSION=		1.0.2
 PLUGIN_COMMENT=		File types allowed, logged or blocked through Suricata
 PLUGIN_MAINTAINER=	eg2@live.com
 
