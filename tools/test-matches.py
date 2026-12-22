@@ -19,10 +19,10 @@ extension in one row, a document with macros matched by Office's content and its
 types, a blocked file Blocked and its drop record not counted again; another file's alert in the answer left out;
 the network's text kept as text, its control characters out and its length bounded; libhtp's placeholder for the URI
 of a request Suricata did not see given as no URL and no file's name (the lab's row, 2026-11-29); today and blocked
-today by the firewall's clock, pinned to noon of the runner's day so that no row crosses midnight under the test;
-more when the answer had more; the answer kept and read again while eve.json has not
-changed, and asked again once it has; and every answer that is no object - an empty list, nothing, an error text, a
-timeout - said, with no row.
+today by the firewall's clock, pinned to noon of the runner's day so that no row crosses midnight under the test,
+and at the firewall's midnight itself the rows of its new day, not those of the last 24 hours; more when the answer
+had more; the answer kept and read again while eve.json has not changed, and asked again once it has; and every
+answer that is no object - an empty list, nothing, an error text, a timeout - said, with no row.
 
     python3 tools/test-matches.py"""
 import io
@@ -54,6 +54,19 @@ def noon():
 # would count by the next day. matches.py reads only time() and localtime() of time.
 NOW = noon()
 matches.time = types.SimpleNamespace(time=lambda: float(NOW), localtime=time.localtime)
+
+
+def day_start(at):
+    """The first second of the day `at` falls on, by the runner's clock: found by halving the two days before `at`
+    down to one second, not taken as 00:00:00, since a daylight-saving change at midnight starts its day at 01:00."""
+    day, before, start = time.localtime(at)[:3], at - 2 * 86400, at
+    while start - before > 1:
+        middle = (before + start) // 2
+        if time.localtime(middle)[:3] == day:
+            start = middle
+        else:
+            before = middle
+    return start
 
 
 def stamp(at):
@@ -186,5 +199,11 @@ check('epoch(): Suricata\'s stamp with its offset', (matches.epoch('2026-11-19T2
 check('counts(): only the firewall\'s day', matches.counts([{'time': NOW, 'action': 'blocked'},
                                                           {'time': NOW - 86400 * 3, 'action': 'blocked'},
                                                           {'time': None, 'action': 'blocked'}]), (1, 1))
+# The day's boundary, which the pinned clock keeps the rows above away from: half a minute past the firewall's
+# midnight, a row half a minute before it is the day before's, and the two after it are today's.
+MIDNIGHT = day_start(NOW)
+check('counts() at the firewall\'s midnight: the rows of its new day, not those of the last 24 hours',
+      matches.counts([{'time': MIDNIGHT - 30, 'action': 'blocked'}, {'time': MIDNIGHT + 5, 'action': 'blocked'},
+                      {'time': MIDNIGHT + 20, 'action': 'logged'}], when=MIDNIGHT + 30), (2, 1))
 
 sys.exit(done())
