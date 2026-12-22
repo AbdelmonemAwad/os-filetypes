@@ -19,7 +19,8 @@ extension in one row, a document with macros matched by Office's content and its
 types, a blocked file Blocked and its drop record not counted again; another file's alert in the answer left out;
 the network's text kept as text, its control characters out and its length bounded; libhtp's placeholder for the URI
 of a request Suricata did not see given as no URL and no file's name (the lab's row, 2026-11-29); today and blocked
-today by the firewall's clock; more when the answer had more; the answer kept and read again while eve.json has not
+today by the firewall's clock, pinned to noon of the runner's day so that no row crosses midnight under the test;
+more when the answer had more; the answer kept and read again while eve.json has not
 changed, and asked again once it has; and every answer that is no object - an empty list, nothing, an error text, a
 timeout - said, with no row.
 
@@ -29,6 +30,7 @@ import json
 import os
 import sys
 import time
+import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakebox import Box, check, done                                    # noqa: E402
@@ -37,7 +39,21 @@ import matches                                                           # noqa:
 
 catalogue = common.load_types()
 box = Box()
-NOW = int(time.time())
+
+
+def noon():
+    """Noon of the runner's own day, by its own clock."""
+    day = time.localtime()
+    return int(time.mktime((day.tm_year, day.tm_mon, day.tm_mday, 12, 0, 0, 0, 0, -1)))
+
+
+# The moment the rows are dated from, and the clock matches.py counts the firewall's day by, are one:
+# noon of the runner's day, hours from either midnight. Taken from time.time() instead, a run in the
+# first minute after midnight dated the xlsm row, at NOW - 60, the day before, and today came to one
+# row and not two (a run of pull request 8 at 00:00:52 UTC); a run that crossed midnight while it ran
+# would count by the next day. matches.py reads only time() and localtime() of time.
+NOW = noon()
+matches.time = types.SimpleNamespace(time=lambda: float(NOW), localtime=time.localtime)
 
 
 def stamp(at):
