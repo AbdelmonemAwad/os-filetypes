@@ -372,8 +372,14 @@ Not tested, and why:
 - **a day with Suricata running across midnight and nothing logged after it** - the 136's Suricata was
   started for the run, so its start wrote the day's first line; the half with `latest.log` on the day
   before was measured (above);
-- **an update from XGS: Updates** - ~~there is no release yet~~ 1.0.0 is the first release, and none has
-  come after it to update to; and os-xgs-npu does not list this plugin yet.
+- **an update from the buttons of XGS: Updates** - 1.0.0 was the first release, and 1.0.1 to 1.0.3 have
+  followed it; os-xgs-npu lists this plugin on its *Plugins* tab since 0.2.0-alpha.2. The update to
+  1.0.2 ran on the second XGS 3300 on 2026-12-21 through the tab's own runner, `plugins.py update
+  os-filetypes`, called from a shell
+  ([os-xgs-npu#1409](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1409): two updates started a
+  moment apart ran at once, three of that evening's seven installs failed at the first try and each
+  updated at the next; since os-xgs-npu#1410, after 0.2.0-alpha.4.3, the second is answered `busy`);
+  from the page's Update button it was not tried.
 
 ## Installation
 
