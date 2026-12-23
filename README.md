@@ -201,11 +201,11 @@ code, run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
   changed by a policy, turned off in Rules, not installed yet, refused at a reload or a start and still
   said after an Apply that asked nothing; By content or By extension saved and not applied; a rule of
   another file inside the block;
-- **the matches** - `tools/test-matches.py`, 22 checks: the query as Alerts asks it, its filter holding the
+- **the matches** - `tools/test-matches.py`, 23 checks: the query as Alerts asks it, its filter holding the
   block's ids alone; one row a file, the drop record not counted again, another file's alert left out; the
   network's text kept as text, and libhtp's placeholder for a request not seen given as no URL and no name;
-  today by the firewall's clock; the answer kept while eve.json does not change; every answer that is no
-  object said;
+  today by the firewall's clock, from its midnight and not over the last 24 hours; the answer kept while
+  eve.json does not change; every answer that is no object said;
 - **the model and the page's API** - `tools/test-model.php`, 5 checks, and `tools/test-mvc.php`, 30, with
   stand-ins of OPNsense's MVC: every type in types.json's order with its row or the defaults; a type's
   dialog, its name the type's whatever is posted; a type types.json has not refused, nor an id ending in a
