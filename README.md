@@ -30,17 +30,14 @@
 
 A policy page for file types - allowed, logged or blocked by type - that writes Suricata rules for OPNsense's intrusion detection.
 
-> ~~**Planned - nothing here runs yet.** This repository was opened on 2026-11-16 to hold
-> File Types as a plugin of its own. No code has been written or moved into it, and there is no
-> release.~~
->
-> ~~**Written, not released (2026-11-20).**~~ **1.0.0, the first release (2026-12-02).** The first part is here: seven file types, an action for each,
-> the Suricata rules written from them, what is in force, and what the rules matched. ~~This code has not
-> run on an appliance yet~~: what was run is under [What is tested](#what-is-tested).
+> **1.0.3, the latest release (2026-12-22).** The first part is here since 1.0.0, the first release
+> (2026-12-02): seven file types, an action for each, the Suricata rules written from them, what is in
+> force, and what the rules matched. 1.0.1 to 1.0.3 changed its self-check, its source headers and its
+> comments, as each release's notes say. What was run is under [What is tested](#what-is-tested).
 >
 > **Tried on two appliances (2026-11-22 to 2026-11-30).** Installed, its rules loaded into a running
 > Suricata, matched and blocked, and removed on the second XGS 3300 and the XGS 136 - blocking in IPS mode
-> on the second XGS 3300 only; not yet opened in a browser~~, and not released~~.
+> on the second XGS 3300 only; not yet opened in a browser.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#the-types">The types</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -172,8 +169,9 @@ download is - and an extension matches the end of that name. So:
 
 ## What is tested
 
-Away from an appliance - the checks, first on 2026-11-20 and again on 2026-11-29 and 2026-11-30 on this
-code, run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
+Away from an appliance - the checks, first on 2026-11-20 and again on 2026-11-29 and 2026-11-30 on the
+first part's code, and since then by the checks workflow at every change (the counts below are main's,
+on 2026-12-23), run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
 
 - **the rules** - `tools/test-rules.py`, 131 checks: types.json as the scripts take it - every sid once
   inside the block, each text and extension of a form a rule takes whole, each text the lab measured in
@@ -227,9 +225,15 @@ code, run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
   repository with no release said as none, not as a failure - only where GitHub's page of the latest
   release leads to the list of releases itself; a redirect to a release's page, to anywhere else or with
   no Location, a 200 or no answer leave the release said as not signed yet;
-- **the strings** - `tools/check-strings.py`: each of the 128 strings the GUI shows (118 on the page, 8 in
-  the form, 10 in the model, 3 in the menu, 2 in the privileges, 2 in the PHP) is in `source.json`, and
-  all 128 have their Arabic in opnsense-arabic's catalogue (its main of 2026-11-30), none unused;
+- **the self-check** - `tools/test-selfcheck.py`, 17 checks: the rules' part passing where Suricata lists
+  filemagic and fileext, and failing where filemagic is gone or no Suricata is there while rules are
+  wanted; a rule of the file refused at the last reload said as an error line that switches nothing off;
+  the part in use only while a type is logged or blocked; the rules file or its installed copy, left
+  behind, found; and `tools/test-selfcheck-core.py`, 89 checks of the self-check's common part, written
+  here by os-xgs-npu's self-check kit;
+- **the strings** - `tools/check-strings.py`: each of the 130 strings the GUI shows (118 on the page, 8 in
+  the form, 10 in the model, 3 in the menu, 2 in the privileges, 5 in the PHP) is in `source.json`, and
+  all 130 have their Arabic in opnsense-arabic's catalogue (the checks on main of 2026-12-23), none unused;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), the map of
   the types' texts current (`tools/gen-data-strings.py --check`), `php -l`, `py_compile` and pyflakes,
   `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the page kit (kit).
@@ -378,14 +382,13 @@ Not tested, and why:
   os-filetypes`, called from a shell
   ([os-xgs-npu#1409](https://github.com/AbdelmonemAwad/os-xgs-npu/issues/1409): two updates started a
   moment apart ran at once, three of that evening's seven installs failed at the first try and each
-  updated at the next; since os-xgs-npu#1410, after 0.2.0-alpha.4.3, the second is answered `busy`);
+  updated at the next; since os-xgs-npu#1410, released in 0.2.0-alpha.5, the second is answered `busy`);
   from the page's Update button it was not tried.
 
 ## Installation
 
-It is not in the OPNsense plugin repository, so there is no `pkg install os-filetypes`. ~~There is no
-release yet.~~ Its releases, each with its package, are under
-[Releases](https://github.com/AbdelmonemAwad/os-filetypes/releases).
+It is not in the OPNsense plugin repository, so there is no `pkg install os-filetypes`. Its releases,
+each with its package, are under [Releases](https://github.com/AbdelmonemAwad/os-filetypes/releases).
 
 **From a checkout** of this repository, on the firewall, as root:
 
@@ -405,17 +408,17 @@ its rules without it first - through configd, or where configd does not answer, 
 Detection's own reload run directly - then removes the plugin's files, its menu entry, the page as PHP
 compiled it and its state. The settings stay in config.xml.
 
-**From a package**, ~~once there is a release~~ attached to each release: `tools/make-package.sh` builds it on a firewall, and
+**From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
 `release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
 
 ## Updates
 
 As os-blocklists: taken by hand, to this repository's **releases** - from **XGS: Updates**, its *Plugins*
-tab, where an os-xgs-npu that lists this plugin is installed, or by running
+tab, where an os-xgs-npu that lists this plugin is installed (0.2.0-alpha.2 or later), or by running
 `/usr/local/opnsense/scripts/filetypes/self-update.py` (`check` to ask). A release is installed only as
 signed with the project's release key (`release.json` and its Ed25519 signature, the public key in `release-keys/`), only forward,
-by the `install/install.sh` it carries. No cron entry runs it. ~~Until the first release is published,~~ Where no
-release is published, a check says "no release is published yet" (status `none`), not a failure.
+by the `install/install.sh` it carries. No cron entry runs it. Where no release is published, a check
+says "no release is published yet" (status `none`), not a failure.
 
 ## Where it fits
 
