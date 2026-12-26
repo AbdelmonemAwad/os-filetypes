@@ -129,7 +129,7 @@ function cards() {
     });
 }
 const QUIET = ['ft-off', 'ft-ids-off', 'ft-ids-mode', 'ft-not-running', 'ft-error', 'ft-mtu', 'ft-uninspected',
-    'ft-xgs-unread', 'ft-alone', 'ft-block', 'ft-pending', 'ft-changed', 'ft-missing', 'ft-collision', 'ft-refused', 'ft-loading',
+    'ft-held', 'ft-xgs-unread', 'ft-alone', 'ft-block', 'ft-pending', 'ft-changed', 'ft-missing', 'ft-collision', 'ft-refused', 'ft-loading',
     'ft-starting', 'ft-unloaded', 'ft-failed', 'ft-not-kept', 'ft-matches-unread'];
 function quiet() {
     const out = {};
@@ -198,6 +198,9 @@ out.restarted = show(function (s) { s.reload.state = 'restarted'; s.reload.loade
 out.pending = show(function (s) { s.reload.state = 'pending'; s.reload.loaded = false; });
 out.failed = show(function (s) { s.reload.state = 'failed'; s.reload.loaded = false; });
 out.pending_types = show(function (s) { s.pending = ['archives', 'office']; });
+['off', 'late'].forEach(function (how) {
+    out['held_' + how] = show(function (s) { s.selfcheck = how; s.rules = { file: false, count: 0, types: {}, kinds: {} }; s.effective = null; });
+});
 out.not_kept = show(function (s) { s.reload = { state: 'unknown', loaded: true, kept: false }; });
 out.loading_stopped = show(function (s) { s.reload.state = 'loading'; s.reload.loaded = false; s.ids.running = false; });
 out.matches_unread = show(function (s) { s.matches = { read: false, today: 0, blocked_today: 0, more: false }; });
@@ -233,6 +236,10 @@ show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
 out.types.force_unloaded = tf.force({}, programs);
 show(function (s) { s.ids.running = false; });
 out.types.force_stopped = tf.force({}, programs);
+show(function (s) { s.selfcheck = 'off'; s.rules = { file: false, count: 0, types: {}, kinds: {} }; s.effective = null; });
+out.types.force_held = [tf.force({}, programs), tf.force({}, scripts)];
+show(function (s) { s.selfcheck = 'late'; });
+out.types.force_held_late = tf.force({}, programs);
 show(function () {});
 out.types.force_magic_off = tf.force({}, Object.assign({}, programs, { magic: '0' }));
 out.types.force_ext_off = tf.force({}, Object.assign({}, programs, { extension: '0' }));
@@ -452,6 +459,14 @@ check('In force: as set; Allow; set and not applied; changed by a policy; not in
        '<span class="text-muted">the Intrusion Detection is off</span>', '<span class="text-muted">-</span>',
        '<span class="text-warning">not applied yet</span>', '<span class="text-warning">not loaded yet</span>',
        '<span class="text-danger">Suricata is not running</span>'])
+check('In force while the self-check has the rules off: off, not "not applied yet", and "-" for a type set to Allow; as they are '
+      'while its switch is not done yet', [t['force_held'], t['force_held_late']],
+      [['<span class="text-warning">off</span>', '<span class="text-muted">-</span>'], '<span class="text-success">as set</span>'])
+check('the rules switched off by the self-check, or the switch not done yet: a line above the tabs says so, the rules card amber',
+      [[out['held_' + how]['quiet'].get('ft-held', '')[:62], out['held_' + how]['cards'][2][:3]] for how in ('off', 'late')],
+      [['File type rules: switched off by the self-check: something it ', ['warn', 'Rules', 'none']],
+       ['File type rules: not yet switched off, or on again, by the sel', ['warn', 'Rules', 'none']]])
+check('the line lies above the tabs', 0 < TEXT.find('id="ft-held"') < TEXT.find('id="maintabs"'), True)
 check('In force: rules of the type Suricata refused - counted, never "as set"', t['force_refused'],
       '<span class="text-danger">1 refused by Suricata</span>')
 check("In force: a type's rules another file has the sids of - not written, counted with the file; a type with all "

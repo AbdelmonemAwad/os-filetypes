@@ -81,6 +81,14 @@
         }
         /* KIT-JS-END */
 
+        /* a part the self-check has switched off (selfcheck.py), or whose switch is not done yet: said above the tabs,
+           whichever is open */
+        function say_held(target, part, how) {
+            $(target).text(!how ? '' : plain(part) + ': ' + plain(how === 'late' ?
+                "{{ lang._('not yet switched off, or on again, by the self-check: something it relies on in OPNsense changed. It is tried every hour, and at the next boot or update; until then it may be as it was.') }}" :
+                "{{ lang._('switched off by the self-check: something it relies on in OPNsense changed. It is switched on again when a later check passes: every hour, and at the next boot or update.') }}")).toggle(!!how);
+        }
+
         /* FT-TYPES-BEGIN */
         /* Each type's name and note as the page shows them, the English as types.json writes it - this map is
            made from types.json by tools/gen-data-strings.py, which checks it is current. */
@@ -163,6 +171,7 @@
         function draw(data) {
             status = data && data.status === 'ok' ? data : null;
             const $cards = $('#ft-cards').empty();
+            say_held('#ft-held', "{{ lang._('File type rules') }}", status && status.selfcheck);
             if (!status) {
                 $cards.append(card('bad', 'fa-files-o', "{{ lang._('File Types') }}", "{{ lang._('Status could not be read.') }}",
                     data && data.error ? data.error : ''));
@@ -217,7 +226,7 @@
             const left = status.left_out || [];
             const trouble = (eff && (eff.changed || (ids.enabled && eff.missing))) || left.length || refused ||
                 (ids.enabled && rl.loaded === false);
-            cls = !on || !rules.count ? '' : (rl.state === 'failed' ? 'bad' : (trouble ? 'warn' : 'ok'));
+            cls = !on || !rules.count ? (on && status.selfcheck ? 'warn' : '') : (rl.state === 'failed' ? 'bad' : (trouble ? 'warn' : 'ok'));
             $cards.append(card(cls, 'fa-list', "{{ lang._('Rules') }}", rules.count ? count(rules.count) : "{{ lang._('none') }}",
                 !on ? "{{ lang._('off: none written') }}" : fill("{{ lang._('Types logged %s, blocked %s') }}", [logged, blocking])));
 
@@ -423,6 +432,10 @@
                         const extensions = ext ? Math.max(0, (row.extensions || []).length - taken.extension) : 0;
                         const lost = (magic ? taken.content : 0) + (ext ? taken.extension : 0);
                         const wants = contents + extensions > 0;
+                        /* none of its rules there while the self-check has them off, and none an Apply would write */
+                        if (status.selfcheck && wants && !written) {
+                            return '<span class="text-warning">' + "{{ lang._('off') }}" + '</span>';
+                        }
                         if ((wants ? row.action : undefined) !== written || contents !== kinds.content ||
                                 extensions !== kinds.extension) {
                             return '<span class="text-warning">' + "{{ lang._('not applied yet') }}" + '</span>';
@@ -577,6 +590,7 @@
     <span>{{ lang._('Not seen: a file in HTTPS or QUIC, which carry it encrypted, and one that starts after the first 1 MiB of a connection kept open. The rules are written for HTTP.') }}</span>
 </div>
 
+<div id="ft-held" class="alert alert-warning" role="alert" style="display: none; margin: 0 0 10px;"></div>
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#types">{{ lang._('Types') }}</a></li>
     <li><a data-toggle="tab" href="#matches">{{ lang._('Matches') }}</a></li>

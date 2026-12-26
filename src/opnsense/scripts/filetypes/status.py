@@ -26,7 +26,7 @@
   whose MTU is above it, and Suricata does not start - measured on an XGS 3300 port at MTU 9000 (2026-11-19,
   "netmap buf size (2048) < device MTU (9000)"), the IDS page saying on all the while.
 - **the rules**: what the rules file holds now, by type and kind of match; the types whose saved settings make
-  other rules than it holds - saved and not applied yet; and as the Intrusion Detection has them installed
+  other rules than it holds - saved and not applied yet, none while the self-check has the rules off; and as the Intrusion Detection has them installed
   (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
   changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the rule
   cache (`configctl ids query rules`); the rules Suricata refused when it last loaded them - a reload or a start -
@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common                                                            # noqa: E402
 import make_rules                                                        # noqa: E402
 import matches                                                           # noqa: E402
+import safemode                                                          # noqa: E402
 
 # The page asks this through configd, which it waits 120 s for: these questions, Suricata's state (10 s) and
 # matches.py's 40 s stay inside that together.
@@ -271,6 +272,12 @@ def effective(catalogue, written, refused=()):
     return out
 
 
+def switched(part):
+    """What the page says of a part of the plugin (safemode.py): 'off' while the self-check has it switched off, 'late'
+    while switching it, off or on again, is not done yet; None while it is on."""
+    return 'late' if safemode.late(part) else 'off' if safemode.off(part) else None
+
+
 def main():
     out = {}
     try:
@@ -304,7 +311,9 @@ def main():
         out['collisions'] = [{'sid': sid, 'source': taken[sid][:120]} for sid in sorted(taken)]
         out['taken'] = taken_by_type(catalogue, taken)
         out['left_out'] = make_rules.left_out(conf, catalogue, taken)
-        out['pending'] = pending(conf, catalogue, written['sids'], taken)
+        # while the self-check holds the rules make_rules.py writes none of them: nothing of them waits for an Apply
+        out['selfcheck'] = switched('rules') if conf['enabled'] else None
+        out['pending'] = [] if out['selfcheck'] else pending(conf, catalogue, written['sids'], taken)
         out['last_apply'] = common.read_json('apply.json')
         record = (out['last_apply'] or {}).get('last_reload')
         if ids['enabled'] and written['file']:

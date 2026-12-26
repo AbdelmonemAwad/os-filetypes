@@ -23,7 +23,7 @@
   },
   {
    "entry": "/usr/local/opnsense/scripts/suricata/installRules.py",
-   "part": "rules",
+   "part": null,
    "section": "files"
   },
   {
@@ -128,7 +128,7 @@
   },
   {
    "entry": "ids reload",
-   "part": "rules",
+   "part": null,
    "section": "configd"
   },
   {

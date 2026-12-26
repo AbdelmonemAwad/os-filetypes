@@ -18,24 +18,28 @@ THE PART. "rules": the Suricata rules make_rules.py writes into the Intrusion De
 alert or a drop for each type, by libmagic's name for it (filemagic) and by its extension (fileext). Suricata
 refuses a rule whose keyword it no longer has, and a new Suricata can retire a keyword; refused, the rules
 that remain no longer do what the page says. Off, make_rules.py writes no rule: its file is taken out and the
-rules reloaded, and the rest of the Intrusion Detection goes on.
+rules reloaded, and the rest of the Intrusion Detection goes on. Only what the rules in place rest on switches them
+off; what an Apply alone uses - installRules.py, the Intrusion Detection's reload - is a warning.
 
 ITS CHECKS, beside the common one (opnsense-rules):
   keywords      the installed Suricata still lists filemagic and fileext among its keywords
-                (suricata --list-keywords=csv), where a rule of the plugin's uses them
+                (suricata --list-keywords=csv), where a rule of the plugin's uses them. A list that did not
+                come, or that is not read as one - sid, which every Suricata has, is not in it - is no answer
   rules-taken   the last reload make_rules.py asked (apply.json) refused none of the file's rules, as Suricata's
                 own log says it (make_rules.outcome()): an error line for the report, switching nothing off -
                 the rules Suricata took still act, and a refusal can be one rule's own
 
 Never fails its caller: prints one JSON object and exits 0 (selfcheck_core.main()).
 """
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import selfcheck_core as core                                            # noqa: E402
-import common                                                            # noqa: E402
-import make_rules                                                        # noqa: E402
+
+common = core.own('common')
+make_rules = core.own('make_rules')
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SURICATA = '/usr/local/bin/suricata'
@@ -44,7 +48,7 @@ SURICATA = '/usr/local/bin/suricata'
 def wanted():
     """The rules the settings make, as make_rules.made() makes them, the safe mode not read."""
     catalogue = common.load_types()
-    conf = common.settings(common.read_config(), catalogue)
+    conf = common.settings(core.config(common.CONFIG), catalogue)
     return [r for r in make_rules.made(conf, catalogue, safe=False)]
 
 
@@ -55,8 +59,10 @@ def keywords():
         return ''
     if not os.access(SURICATA, os.X_OK):
         return 'Suricata not there'
-    r = core.run([SURICATA, '--list-keywords=csv'], timeout=60)
-    have = {line.split(';', 1)[0].strip() for line in r.stdout.splitlines() if line.strip()}
+    ran = core.look([SURICATA, '--list-keywords=csv'], timeout=60)
+    have = {line.split(';', 1)[0].strip() for line in ran.stdout.splitlines() if line.strip()}
+    if ran.returncode or 'sid' not in have:
+        raise core.Unlooked('Suricata\'s list of its keywords not read: %s' % (core.ended(ran) or 'no sid in it'))
     gone = [k for k in used if k not in have]
     return 'Suricata no longer has the keyword %s' % ', '.join(gone) if gone else ''
 
@@ -74,16 +80,25 @@ def rules_taken():
 
 
 def in_use():
-    try:
-        return {'rules': bool(wanted())}
-    except Exception:
-        return {}
+    return {'rules': bool(wanted())}
+
+
+def undone(ran):
+    """'' where make_rules.py did it, else what it says it did not: its own failure, or the reload it asked of the
+    Intrusion Detection not taken - the rules then stay as Suricata has them."""
+    why = core.answered(ran)
+    if why:
+        return why
+    asked = json.loads((ran.stdout or '').splitlines()[-1]).get('reload') or {}
+    if asked.get('asked') and asked.get('answer') != 'OK':
+        return 'configctl ids reload: %s' % (asked.get('answer') or 'no answer')
+    return ''
 
 
 def switch(part, now_off):
     """make_rules.py's Apply - which reads the record - writes the file or takes it out, and reloads."""
     if part == 'rules':
-        core.run([core.PYTHON, os.path.join(HERE, 'make_rules.py')], timeout=300)
+        core.step([core.PYTHON, os.path.join(HERE, 'make_rules.py')], undone=undone)
 
 
 def residue(part):
