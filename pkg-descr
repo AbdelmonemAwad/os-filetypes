@@ -14,8 +14,18 @@ Plugin Changelog
 
 1.0.4
 
-* Self-check: only what breaks the rules in place takes them out; the page
-  says so
+* A list of Suricata's keywords that did not come switches nothing off
+  (#22). What an Apply alone uses of OPNsense's is a warning, and the
+  rules in place go on
+* The page says above its tabs that the self-check switched the rules
+  off, and when they come back
+* The self-check: what it cannot look at for a while switches nothing
+  off any more, as a library away in the middle of an update, a program
+  that did not end in time or no free memory; after three hours of that
+  it has failed
+* The self-check: after an update of OPNsense it looks once before the
+  reboot, and again when the update is over; two plugins looking in the
+  same minute no longer take each other for an update
 
 1.0.3
 
