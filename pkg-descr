@@ -12,6 +12,11 @@ default.
 Plugin Changelog
 ================
 
+1.0.4
+
+* Self-check: only what breaks the rules in place takes them out; the page
+  says so
+
 1.0.3
 
 * The self-check sees cron stopped while jobs it had started still run:
