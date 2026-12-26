@@ -14,9 +14,12 @@ with stand-ins and no OPNsense; the common part is tools/test-selfcheck-core.py'
   - make_rules.made(): the catalogue's rules while on, none while the rules are off - and all of them still for
     the self-check's own look (safe=False);
   - keywords: a stand-in Suricata listing its keywords as --list-keywords=csv prints them, filemagic and fileext
-    among them, passes; one without filemagic fails; no rule of the plugin's: not looked at;
+    among them, passes; one without filemagic fails; no rule of the plugin's: not looked at; a list that did not
+    come or is not read as one is no answer, and so is a configuration that cannot be read;
   - rules-taken: a reload whose outcome refused a rule of the file is an error line, switching nothing off;
-  - in use while a type is logged or blocked; switch() runs the Apply; residue() the file or its installed copy.
+  - in use while a type is logged or blocked; switch() runs the Apply, and one that failed, or whose reload was not
+    taken, is an error; residue() the file or its installed copy;
+  - the folder the rules are in alone is a condition of theirs, what an Apply uses is not.
 
     python3 tools/test-selfcheck.py
 """
@@ -24,6 +27,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -65,7 +69,7 @@ with open(suricata, 'w') as h:
     h.write('#!/bin/sh\n[ "$1" = --list-keywords=csv ] || exit 1\ncat "%s"\n' % listing)
 os.chmod(suricata, os.stat(suricata).st_mode | stat.S_IEXEC)
 selfcheck.SURICATA = suricata
-selfcheck.wanted = lambda: every
+from_settings, selfcheck.wanted = selfcheck.wanted, lambda: every
 HEAD = 'name;description;app layer protocols;features;documentation\n'
 with open(listing, 'w') as h:
     h.write(HEAD + 'sid;set rule ID;Unset;none;https://docs.suricata.io\n'
@@ -73,7 +77,7 @@ with open(listing, 'w') as h:
             'fileext;match on the extension of a file name;Unset;none;x\n')
 ok(selfcheck.keywords() == '', 'Suricata listing filemagic and fileext: passes')
 with open(listing, 'w') as h:
-    h.write(HEAD + 'file.magic;sticky buffer;Unset;none;x\nfileext;x;Unset;none;x\n')
+    h.write(HEAD + 'sid;set rule ID;Unset;none;x\nfile.magic;sticky buffer;Unset;none;x\nfileext;x;Unset;none;x\n')
 ok('filemagic' in selfcheck.keywords(), 'a Suricata without filemagic - a keyword retired - fails')
 selfcheck.wanted = lambda: [r for r in every if r['keyword'] == 'fileext']
 ok(selfcheck.keywords() == '', 'only fileext used: filemagic not asked for')
@@ -82,6 +86,28 @@ ok(selfcheck.keywords() == '', 'no rule of the plugin\'s: not looked at')
 selfcheck.wanted = lambda: every
 selfcheck.SURICATA = os.path.join(WORK, 'nowhere')
 ok('not there' in selfcheck.keywords(), 'no Suricata while rules are wanted: fails')
+
+
+def looked(check):
+    try:
+        return check()
+    except core.Unlooked as e:
+        return ('no answer', str(e))
+
+
+selfcheck.SURICATA = suricata
+for text, body, what in (('=== a table of keywords ===\n', None, 'a list in another form'), ('', None, 'an empty list'),
+                         (None, 'exit 1', 'an option it no longer takes'), (None, 'kill -9 $$', 'Suricata ended by the kernel'),
+                         (None, 'echo \'ld-elf.so.1: Shared object "libmagic.so.4" not found, required by "suricata"\' >&2; exit 1',
+                          'Suricata not started, a library away')):
+    if text is not None:
+        with open(listing, 'w') as h:
+            h.write(text)
+    else:
+        with open(suricata, 'w') as h:
+            h.write('#!/bin/sh\n%s\n' % body)
+    got = looked(selfcheck.keywords)
+    ok(got[0] == 'no answer', '%s: no answer (%s)' % (what, got[1]))
 
 # ------------------------------------------------------------------------------------- rules-taken
 common.RULES = os.path.join(WORK, 'os-filetypes.rules')
@@ -99,10 +125,37 @@ selfcheck.wanted = lambda: every
 ok(selfcheck.in_use() == {'rules': True}, 'in use while a type is logged or blocked')
 selfcheck.wanted = lambda: []
 ok(selfcheck.in_use() == {'rules': False}, 'not while every type is allowed')
-ran = []
-core.run = lambda argv, timeout=60, **kw: ran.append(argv)
+selfcheck.wanted = from_settings
+common.CONFIG = os.path.join(WORK, 'config.xml')
+with open(common.CONFIG, 'w') as h:
+    h.write('<opnsense><OPNsense><FileTypes><general><enabled>1</enabled></general><types><type><name>%s</name><action>block</action>'
+            '</type></types></FileTypes></OPNsense></opnsense>' % catalogue['types'][0]['id'])
+os.environ['SELFCHECK_RECORD'] = record
+ok(make_rules.made(common.settings(core.config(common.CONFIG), catalogue), catalogue) == [] and selfcheck.in_use() == {'rules': True},
+   'still in use while the self-check has them off')
+os.environ['SELFCHECK_RECORD'] = ''
+with open(common.CONFIG, 'w') as h:
+    h.write('<opnsense><OPNsense>')
+ok([looked(c)[0] for c in (selfcheck.keywords, selfcheck.in_use)] == ['no answer'] * 2,
+   'a configuration cut short: no answer, and not taken for nothing in use')
+ran, answer = [], [{'status': 'ok', 'reload': {'asked': True, 'answer': 'OK'}}]
+core.run = lambda argv, timeout=60, **kw: ran.append(argv) or subprocess.CompletedProcess(argv, 0, json.dumps(answer[0]) + '\n', '')
 selfcheck.switch('rules', True)
 ok(ran == [[core.PYTHON, os.path.join(selfcheck.HERE, 'make_rules.py')]], 'switch(): the Apply, which reads the record')
+answer[0] = {'status': 'ok', 'reload': {'asked': False, 'why': 'ids off'}}
+selfcheck.switch('rules', False)
+core.TRY_AGAIN = 0
+for given, want in (({'status': 'failed', 'error': 'OSError: no room'}, 'no room'),
+                    ({'status': 'ok', 'reload': {'asked': True, 'answer': 'timeout'}}, 'ids reload: timeout')):
+    answer[0] = given
+    del ran[:]
+    try:
+        said = selfcheck.switch('rules', True)
+    except RuntimeError as e:
+        said = str(e)
+    ok(len(ran) == core.TRIES and want in str(said), 'an Apply not done: tried again, then an error (%s)' % want)
+with open(os.path.join(ROOT, 'selfcheck.json'), encoding='utf-8') as handle:
+    ok(json.load(handle)['contract'] == {'runtime:/usr/local/etc/suricata/rules': 'rules'}, 'what an Apply alone uses switches no rule off')
 make_rules.installed = lambda: (False, False)
 ok(selfcheck.residue('rules'), 'the file still there is a residue')
 os.remove(common.RULES)

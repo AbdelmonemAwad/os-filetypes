@@ -25,7 +25,9 @@ of another file inside the block; the last Apply and today's matches passed on; 
 import io
 import json
 import os
+import shutil
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakebox import Box, check, done, config                            # noqa: E402
@@ -162,6 +164,18 @@ check('By content on again, saved, no Apply: Archives waits, no content rule in 
 box.write('CONFIG', config(types={'archives': ('log', '0', '1'), 'pdf': ('block', '1', '1')}))
 code, got = run()
 check('back as applied, and PDF set to Block, saved, no Apply: PDF alone waits', got['pending'], ['pdf'])
+record = os.path.join(tempfile.mkdtemp(prefix='filetypes-status-'), 'selfcheck.json')
+was, os.environ['SELFCHECK_RECORD'] = os.environ.get('SELFCHECK_RECORD', ''), record
+said = []
+for given in ({'off': {'rules': {'since': 1}}}, {'off': {}, 'due': {'rules': 1}}, {'off': {}}):
+    with open(record, 'w', encoding='utf-8') as handle:
+        json.dump(given, handle)
+    got = run()[1]
+    said.append((got['selfcheck'], got['pending']))
+check('the rules switched off by the self-check, or their switch not done yet: said, and nothing said to wait for Apply, which '
+      'writes none; on again: PDF waits', said, [('off', []), ('late', []), (None, ['pdf'])])
+os.environ['SELFCHECK_RECORD'] = was
+shutil.rmtree(os.path.dirname(record), ignore_errors=True)
 write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '1')})
 box.answers[('ids', 'query', 'rules')] = cache_rows()
 

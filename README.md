@@ -189,7 +189,7 @@ on 2026-12-23), run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Pytho
   the wait or past it, and the follower asking again once it has started; the removal, its fallback and a
   removal during a start; a configuration and a types.json that cannot be read, answered with nothing
   changed;
-- **the page's status** - `tools/test-status.py`, 47 checks with stand-ins for configctl, sysctl and
+- **the page's status** - `tools/test-status.py`, 48 checks with stand-ins for configctl, sysctl and
   ifconfig: the Intrusion Detection's mode, interfaces and Suricata's state with its last error since it
   started, from today's file while `latest.log` still names yesterday's; Block offered in IPS mode only and
   not while os-xgs-npu says uninspected, with the reason; os-xgs-npu's MTU list taken for its front ports -
@@ -208,10 +208,11 @@ on 2026-12-23), run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Pytho
   stand-ins of OPNsense's MVC: every type in types.json's order with its row or the defaults; a type's
   dialog, its name the type's whatever is posted; a type types.json has not refused, nor an id ending in a
   newline; Apply by POST only; the Matches grid; an answer that is no object said;
-- **the page's script** - `tools/test-page.py`, 55 checks under node with a stand-in jQuery: the cards and
+- **the page's script** - `tools/test-page.py`, 58 checks under node with a stand-in jQuery: the cards and
   each quiet line in every state above, a value as the API escapes it made plain; the Types grid's
   formatters, In force in each case - never "as set" for a change not applied, a reload not loaded, a rule
-  refused or one not written; Block not offered in the dialog where it would not block; the Matches grid,
+  refused or one not written, "off" while the self-check has the rules switched off, which a line above the
+  tabs says; Block not offered in the dialog where it would not block; the Matches grid,
   what the network sent never put into an attribute; Apply from each tab and the line it leaves;
 - **the installation** - `tools/test-install.py`, 38 checks in a temporary root: every file laid down with
   its mode and taken away by the removal and by the package's, the rules taken out of the Intrusion
@@ -225,15 +226,16 @@ on 2026-12-23), run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Pytho
   repository with no release said as none, not as a failure - only where GitHub's page of the latest
   release leads to the list of releases itself; a redirect to a release's page, to anywhere else or with
   no Location, a 200 or no answer leave the release said as not signed yet;
-- **the self-check** - `tools/test-selfcheck.py`, 17 checks: the rules' part passing where Suricata lists
+- **the self-check** - `tools/test-selfcheck.py`, 27 checks: the rules' part passing where Suricata lists
   filemagic and fileext, and failing where filemagic is gone or no Suricata is there while rules are
-  wanted; a rule of the file refused at the last reload said as an error line that switches nothing off;
+  wanted; no answer, and nothing switched, where Suricata's list or the configuration could not be read; an
+  Apply that was not done tried again, then an error; a rule of the file refused at the last reload said as an error line that switches nothing off;
   the part in use only while a type is logged or blocked; the rules file or its installed copy, left
-  behind, found; and `tools/test-selfcheck-core.py`, 89 checks of the self-check's common part, written
+  behind, found; and `tools/test-selfcheck-core.py`, 262 checks of the self-check's common part, written
   here by os-xgs-npu's self-check kit;
-- **the strings** - `tools/check-strings.py`: each of the 130 strings the GUI shows (118 on the page, 8 in
-  the form, 10 in the model, 3 in the menu, 2 in the privileges, 5 in the PHP) is in `source.json`, and
-  all 130 have their Arabic in opnsense-arabic's catalogue (the checks on main of 2026-12-23), none unused;
+- **the strings** - `tools/check-strings.py`: each of the 133 strings the GUI shows (120 on the page, 8 in
+  the form, 10 in the model, 3 in the menu, 2 in the privileges, 6 in the PHP) is in `source.json`, and
+  all 133 have their Arabic in opnsense-arabic's catalogue, none unused;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), the map of
   the types' texts current (`tools/gen-data-strings.py --check`), `php -l`, `py_compile` and pyflakes,
   `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the page kit (kit).
@@ -432,13 +434,23 @@ At boot, after every update of OPNsense and after every install or update of the
 what it relies on in OPNsense as it is on this firewall now: the files, classes, methods, configd actions and
 templates its `contract.json` names, and what its own checks read (`configctl filetypes selfcheck` runs it by
 hand). Where something of a part no longer holds, that part alone is switched off - the rest of the plugin
-and the traffic go on - and OPNsense's status, the bell in its header, names it until a later check passes
-again: within the hour, at the next boot or after the next update. Each part switched off is an error line in
-the system log under `filetypes`, which os-xgs-npu's problem reporter sends, keeps or leaves as its owner chose.
+and the traffic go on - and OPNsense's status, the bell in its header, names it, where it is in use, until a
+later check passes again: within the hour, at the next boot or after the next update. Each part in use that is
+switched off is an error line in the system log under `filetypes`, which os-xgs-npu's problem reporter sends,
+keeps or leaves as its owner chose.
 
 | Part | Switched off | What it looks at |
 |---|---|---|
-| File type rules | The plugin's rules file is taken out of the Intrusion Detection's rules, which are reloaded without it: no file is logged or dropped for its type, and the rest of the Intrusion Detection goes on. | Suricata still taking the keywords the rules are written with (filemagic, fileext), its last reload refusing none of them, and the Intrusion Detection's rule paths, installRules.py and configd actions the rules go through. |
+| File type rules | The plugin's rules file is taken out of the Intrusion Detection's rules, which are reloaded without it: no file is logged or dropped for its type, and the rest of the Intrusion Detection goes on. The page says so above its tabs, and nothing of it waits for an Apply. | Suricata still taking the keywords the rules are written with (filemagic, fileext), and the folder of the Intrusion Detection's rules they are written in. |
+
+Also looked at, each a line in the system log that switches nothing off: a rule of the plugin's that Suricata
+refused at its last reload (`rules-taken`), and what an Apply uses of OPNsense's: installRules.py and the
+Intrusion Detection's reload.
+
+What cannot be looked at for a while - a library of PHP's or Python's left out in the middle of an
+update, the firewall short of memory or room - is no failure: every part stays as it is, on or off,
+a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
+with the library still left out, has failed.
 
 The self-checks of all the plugins installed look one after another, never all at once. The record of the
 last one is `/var/db/os-filetypes/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
