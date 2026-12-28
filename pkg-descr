@@ -12,6 +12,10 @@ default.
 Plugin Changelog
 ================
 
+1.0.5
+
+* Matches on OPNsense 26.7.11, and types told by a file's first bytes
+
 1.0.4
 
 * A list of Suricata's keywords that did not come switches nothing off
