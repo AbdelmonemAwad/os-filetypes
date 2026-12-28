@@ -12,6 +12,31 @@ default.
 Plugin Changelog
 ================
 
+1.0.5
+
+* The Matches tab and "Matches today" show the matches again on OPNsense
+  26.7.11. They were empty there, whatever the rules matched
+* A type is told "by content" by its files' first bytes, no longer by
+  asking libmagic for a name. With many small files an XGS 136 answered
+  882 requests a second with two types logged, and answers 28,648 now
+* Files that were not told by content before are told now: those under
+  512 bytes, small Office documents, Office formats besides Word, Excel
+  and PowerPoint, and Android packages signed the old way
+* Apply says in red that the Intrusion Detection could not install the
+  rules, and the next Apply installs them. It said that Suricata had not
+  taken them yet
+* With File Types off, the page names the types whose rules are still
+  there, as after a restored configuration. It said that no file is
+  logged or blocked
+* The removal says where the Intrusion Detection still has the rules,
+  and which Apply takes them out. It said "removed", and the rules went
+  on
+* An install or an update that stops in the middle leaves the version
+  before in place and running: each file is laid down whole, by a
+  rename. The package's removal takes what a later release brought too
+* The self-check looks again where its own record is damaged, and says
+  so where the disk is full
+
 1.0.4
 
 * A list of Suricata's keywords that did not come switches nothing off
