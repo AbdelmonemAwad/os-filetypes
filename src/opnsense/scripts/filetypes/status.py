@@ -15,7 +15,7 @@
 - **the Intrusion Detection**: on or off, IDS or IPS mode, the interfaces it is given (config.xml); whether
   Suricata runs (`configctl ids status`), and where it should and does not, the last error of its log since it
   last started - its day files as OPNsense keeps them (common.log_files()).
-- **the appliance** (settled point 5), where os-xgs-npu is installed: its own answer, `configctl xgs status`'s
+- **the appliance**, where os-xgs-npu is installed: its own answer, `configctl xgs status`'s
   intrusion_detection - whether Suricata sees each connection's start only ("uninspected": the coprocessor takes a
   connection after its first packets, in IDS mode, or in IPS mode without Inspect, then hardware), and its front
   ports inspected in IPS mode through netmap at an MTU their netmap adapter cannot carry ("mtu_over"), each told
@@ -25,11 +25,12 @@
   os-xgs-npu, is checked here from its MTU and netmap's buffer: the kernel refuses a netmap client on an interface
   whose MTU is above it, and Suricata does not start - measured on an XGS 3300 port at MTU 9000 (2026-11-19,
   "netmap buf size (2048) < device MTU (9000)"), the IDS page saying on all the while.
-- **the rules**: what the rules file holds now, by type and kind of match; the types whose saved settings make
-  other rules than it holds - saved and not applied yet, none while the self-check has the rules off; and as the Intrusion Detection has them installed
-  (settled point 8): each rule's action in the copy installRules.py made, after the policies and the owner's
-  changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the rule
-  cache (`configctl ids query rules`); the rules Suricata refused when it last loaded them - a reload or a start -
+- **the rules**: what the rules file holds now, by type and kind of match, and the types the installed copy still
+  has rules of once the file is gone (left); the types whose saved settings make other rules than are there - saved
+  and not applied yet, none while the self-check has the rules off; and as the Intrusion Detection has them installed:
+  each rule's action in the copy installRules.py made of this file, after the policies and the
+  owner's changes in Rules, a type whose rules do other than it says counted, with the policy that does it from the
+  rule cache (`configctl ids query rules`); the rules Suricata refused when it last loaded them - a reload or a start -
   from its log, by type; and any rule of another file of the rule directory inside this plugin's signature ids,
   by type - make_rules.py never writes such a rule, and the page names it.
 - **the last Apply**, as make_rules.py kept it, and **the last reload asked** read in Suricata's log now
@@ -166,14 +167,22 @@ def file_rules(catalogue):
     return {'file': found is not None, 'count': len(found or {}), 'types': types, 'kinds': kinds, 'sids': found or {}}
 
 
-def pending(conf, catalogue, written, taken=None):
+def left_installed(catalogue):
+    """The types the installed copy has rules of, in the catalogue's order: asked where the file is gone. A reload whose
+    installRules.py failed leaves the copy, and Suricata goes on loading it."""
+    names = common.by_sid(catalogue)
+    there = {names[sid][0] for sid in common.rules_in(common.INSTALLED) or {} if sid in names}
+    return [kind['id'] for kind in catalogue['types'] if kind['id'] in there]
+
+
+def pending(conf, catalogue, written, taken=None, left=()):
     """The types whose saved settings make other rules than the file holds, by sid and action (make_rules.build()):
     a change saved and not applied yet - the action, By content or By extension - type by type, in the catalogue's
-    order."""
+    order; and those whose rules an Apply took out of the file alone (left)."""
     wanted = {r['sid']: r['action'] for r in make_rules.build(conf, catalogue, taken)}
     names = common.by_sid(catalogue)
     differ = {names[sid][0] for sid in set(wanted) | set(written) if sid in names and wanted.get(sid) != written.get(sid)}
-    return [kind['id'] for kind in catalogue['types'] if kind['id'] in differ]
+    return [kind['id'] for kind in catalogue['types'] if kind['id'] in differ or kind['id'] in left]
 
 
 def taken_by_type(catalogue, taken):
@@ -235,12 +244,13 @@ def refusals(written, record):
 
 
 def effective(catalogue, written, refused=()):
-    """The rules as the Intrusion Detection has them installed (settled point 8): its copy of the file in
+    """The rules as the Intrusion Detection has them installed: its copy of the file in
     opnsense.rules/, which installRules.py writes with the policies and the owner's changes in Rules applied and
     Suricata loads - each rule's action there, or off where it is commented out - and from the rule cache the policy
-    that made a rule differ. Per type {'want', 'rules', 'in_force': {action: count}, 'changed', 'policies',
-    'missing', 'refused'}."""
-    installed = common.rules_in(common.INSTALLED)
+    that made a rule differ. A copy of an earlier file (make_rules.stale()) is none of this one: every rule is missing
+    until it is installed. Per type {'want', 'rules', 'in_force': {action: count}, 'changed', 'policies', 'missing',
+    'refused'}."""
+    installed = None if make_rules.stale() else common.rules_in(common.INSTALLED)
     policies, why = rule_cache(catalogue)
     names = common.by_sid(catalogue)
     refused = {r['sid'] for r in refused}
@@ -302,18 +312,21 @@ def main():
         uninspected = bool(out['xgs'] and out['xgs']['read'] and out['xgs']['uninspected'])
         out['block_possible'] = ids['mode'] == 'ips' and not uninspected
         # why not: IDS mode only listens, a drop rule alerts; in IPS mode while uninspected Suricata is inline for
-        # each connection's first packets, and a drop rule drops what it sees there (phase 0: the 136 saw 22 of 22,
+        # each connection's first packets, and a drop rule drops what it sees there (the first lab: the 136 saw 22 of 22,
         # the 3300 20 of 22, in IDS mode)
         out['block_why'] = None if out['block_possible'] else ('ids' if ids['mode'] != 'ips' else 'uninspected')
         written = file_rules(catalogue)
         out['rules'] = {key: written[key] for key in ('file', 'count', 'types', 'kinds')}
+        # with the Intrusion Detection off nothing loads the copy, and its own Apply takes it out
+        out['rules']['left'] = left_installed(catalogue) if ids['enabled'] and not written['file'] else []
         taken = common.taken_sids(catalogue)
         out['collisions'] = [{'sid': sid, 'source': taken[sid][:120]} for sid in sorted(taken)]
         out['taken'] = taken_by_type(catalogue, taken)
         out['left_out'] = make_rules.left_out(conf, catalogue, taken)
         # while the self-check holds the rules make_rules.py writes none of them: nothing of them waits for an Apply
         out['selfcheck'] = switched('rules') if conf['enabled'] else None
-        out['pending'] = [] if out['selfcheck'] else pending(conf, catalogue, written['sids'], taken)
+        left = out['rules']['left']
+        out['pending'] = [] if out['selfcheck'] else pending(conf, catalogue, written['sids'], taken, left)
         out['last_apply'] = common.read_json('apply.json')
         record = (out['last_apply'] or {}).get('last_reload')
         if ids['enabled'] and written['file']:
@@ -324,7 +337,8 @@ def main():
         out['reload'] = reload_view(record)
         summary = matches.read(catalogue)
         today, blocked = matches.counts(summary['rows'])
-        out['matches'] = {'read': summary['read'], 'today': today, 'blocked_today': blocked, 'more': summary['more']}
+        out['matches'] = {'read': summary['read'], 'today': today, 'blocked_today': blocked, 'more': summary['more'],
+                          'today_more': matches.today_more(summary, today)}
         out['status'] = 'ok'
     except Exception as exc:         # never fail the caller: configd, the page
         out.update(status='failed', error='%s: %s' % (type(exc).__name__, exc))

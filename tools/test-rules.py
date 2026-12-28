@@ -12,17 +12,21 @@
 them act - run in a temporary root (tools/fakebox.py) with stand-ins for configctl and Suricata's log.
 
 What is checked: types.json as common.load_types() takes it - every type with its id, name and note, every sid once
-inside the block of 1000, each text and extension of a form a rule takes whole, the lab's measured libmagic text
-holding the text each rule looks for - and a file refused for each fault planted in a copy; the model's XML in step
+inside the block of 1000, each kind of content, its name and what it is looked for by, and each extension of a form a
+rule takes whole - and a file refused for each fault planted in a copy; the model's XML in step
 with it (its types' ids and names, in order) and with common.py's defaults (off, Allow, both kinds); the rules of each
-setting, in the form the lab measured, each read back as Suricata's grammar for these keywords has it and as
+setting (what a rule by content takes is tools/test-content.py's), each read back as Suricata's grammar for these
+keywords has it and as
 OPNsense's rule cache reads a rule (core 26.7.9, lib/rulecache.py, list_rules()); Allow, and the plugin off, writing
-no file; the file written beside itself and renamed, 0644, never under a name ending in .rules; the reload asked
-where the file changed, where the installed copy does not match it, and where the last reload did not end with
-the rules in Suricata, and never where the Intrusion Detection is off; Suricata's log read from the mark for its
+no file; the file written beside itself and renamed, 0644, never under a name ending in .rules, and nothing left
+beside it by a full disk; the settings read under the lock; the reload asked where the file changed, where the
+installed copy does not match it or is older than it, and where the last reload did not end with the rules in
+Suricata - or without them, where they were taken out - and never where the Intrusion Detection is off; a reload
+whose installRules.py failed said by its answer; Suricata's log read from the mark for its
 "rule reload complete", for a rule of this file it refused, and for a reload that failed, a second at a time, at
 most the wait - the log as OPNsense keeps it, its day files, on a quiet day with latest.log still on yesterday's,
-through a file rotated within its day, none at all, and with local logging off, where configd's OK is taken for
+through a file rotated within its day, past one a wrong clock dated years ahead, none at all, and with local logging
+off, where configd's OK is taken for
 the reload's end; Suricata not running, not waited for; the removal taking the file out and reloading where it or
 its copy was there; a configuration that cannot be read, and a broken types.json, answered without a change.
 
@@ -37,6 +41,7 @@ import stat
 import sys
 import xml.etree.ElementTree as ET
 
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakebox import Box, check, done, config, ROOT                       # noqa: E402
 import common                                                            # noqa: E402
@@ -46,7 +51,7 @@ catalogue = common.load_types()
 types = {t['id']: t for t in catalogue['types']}
 
 # --- types.json -------------------------------------------------------------------------------------------------
-check('types.json: the seven types of phase 0, in their order', [t['id'] for t in catalogue['types']],
+check('types.json: the seven types, in their order', [t['id'] for t in catalogue['types']],
       ['programs', 'scripts', 'archives', 'office', 'macros', 'pdf', 'android'])
 check('types.json: the block 1717000-1717999, HTTP', (catalogue['first'], catalogue['last'], catalogue['protocol']),
       (1717000, 1717999, 'http'))
@@ -60,16 +65,14 @@ check('types.json: 36 extensions, each once, lower case', (len(exts), len(set(ex
       (36, 36, True))
 check('types.json: content for programs, archives, Office, PDF and Android; scripts and macros by extension only',
       [t['id'] for t in catalogue['types'] if t['magic']], ['programs', 'archives', 'office', 'pdf', 'android'])
-measured = [(e['text'], e['measured']) for t in catalogue['types'] for e in t['magic'] if e['measured']]
-check('types.json: each text libmagic was measured printing is in what it printed (filemagic looks for it in any case)',
-      [m for m in measured if m[0].lower() not in m[1].lower()], [])
-texts = [e['text'] for t in catalogue['types'] for e in t['magic']]
-check('types.json: no text in what libmagic printed for another text\'s sample, nor inside another text (a zip\'s '
-      '"Zip archive" matched the 7-zip sample, 2026-11-22)',
-      [(a, b) for a in texts for b, m in measured if a != b and (a.lower() in m.lower() or a.lower() in b.lower())], [])
-check('types.json: measured, the lab\'s ten texts (PE32; RAR, 7-zip, gzip, cabinet; Word, Excel, PowerPoint; PDF, Android), '
-      'null else',
-      len(measured), 10)
+by_content = [e for t in catalogue['types'] for e in t['magic']]
+check('types.json: 12 kinds of content, each under a name of its own', (len(by_content), len({e['text'] for e in by_content})),
+      (12, 12))
+check('types.json: each looked for by the first bytes, never by libmagic, which took a millisecond a file',
+      [e['sid'] for e in by_content if not e['match'].startswith('content:"') or 'magic' in e['match']], [])
+check('types.json: a rule that was written by libmagic\'s name before takes its next revision, a new one the first',
+      ({e['sid'] for e in by_content if e.get('rev', 1) == 1}, {e.get('rev', 1) for e in by_content}), ({1717602}, {1, 2}))
+check('types.json: the sid of the rule by content a zip once had is not given again', 1717201 in sids, False)
 check('types.json: the macro twins by extension (docm, xlsm, pptm among them)',
       {'docm', 'xlsm', 'pptm'} <= {e['ext'] for e in types['macros']['extensions']}, True)
 
@@ -80,7 +83,7 @@ row = model.find('items/types/type')
 check('the model: mounted at OPNsense/FileTypes, where common.py reads it', model.findtext('mount'), '//OPNsense/FileTypes')
 check('the model\'s types are types.json\'s, ids and names, in its order',
       [(o.tag, o.text) for o in row.find('name/OptionValues')], [(t['id'], t['name']) for t in catalogue['types']])
-check('the model: off by default (settled point 4)', model.findtext('items/general/enabled/Default'), '0')
+check('the model: off by default', model.findtext('items/general/enabled/Default'), '0')
 check('the model: Allow, Log, Block - Allow by default, as common.settings() takes a type with no row',
       ([o.tag for o in row.find('action/OptionValues')], row.findtext('action/Default')), (['allow', 'log', 'block'], 'allow'))
 check('the model: by content and by extension by default, as common.settings() takes them',
@@ -117,6 +120,19 @@ for name, change in (
         ('a protocol other than http', lambda d: d.update(protocol='tcp')),
         ('a type without extensions', lambda d: d['types'][0].update(extensions=[])),
         ('a text ending in a newline', lambda d: d['types'][0]['magic'][0].update(text='PE32\n')),
+        ('a content looked for by nothing', lambda d: d['types'][0]['magic'][0].pop('match')),
+        ('a content looked for by libmagic', lambda d: d['types'][0]['magic'][0].update(match='filemagic:"PE32";')),
+        ('a match with an option of its own after a quote', lambda d: d['types'][0]['magic'][0].update(
+            match='content:"MZ"; startswith; content:"x"; sid:1;')),
+        ('a match whose last option does not end', lambda d: d['types'][0]['magic'][0].update(
+            match='content:"MZ"; startswith')),
+        ('a match with a semicolon in its quotes', lambda d: d['types'][0]['magic'][0].update(
+            match='content:"M;Z"; startswith;')),
+        ('a match over two lines', lambda d: d['types'][0]['magic'][0].update(match='content:"MZ";\n startswith;')),
+        ('a match with letters outside ASCII', lambda d: d['types'][0]['magic'][0].update(
+            match='content:"MZ\u00e9"; startswith;')),
+        ('a pcre not held to the start', lambda d: d['types'][0]['magic'][0].update(
+            match='content:"MZ"; startswith; pcre:"/MZ.*PE/s";')),
         ('an extension ending in a newline', lambda d: d['types'][0]['extensions'][0].update(ext='exe\n')),
         ('a name ending in a newline', lambda d: d['types'][0].update(name='Windows programs\n')),
         ('an id ending in a newline', lambda d: d['types'][0].update(id='programs\n')),
@@ -126,14 +142,14 @@ for name, change in (
         ('a sid that is true', lambda d: d['types'][0]['extensions'][0].update(sid=True))):
     check('types.json refused: %s' % name, refused(change), True)
 data = json.loads(open(common.TYPES, encoding='utf-8').read())
-data['types'][5]['magic'][0]['rev'] = 2
+data['types'][5]['magic'][0]['rev'] = 3
 path = os.path.join(box.tmp, 'types-rev.json')
 with open(path, 'w', encoding='utf-8') as handle:
     json.dump(data, handle)
 check('a rev given, a whole number: taken, and written in its rule',
       make_rules.build({'enabled': True, 'types': {t: {'action': 'log' if t == 'pdf' else 'allow', 'magic': True,
                                                         'extension': False} for t in types}},
-                       common.load_types(path))[0]['line'].endswith('sid:1717501; rev:2;)'), True)
+                       common.load_types(path))[0]['line'].endswith('sid:1717501; rev:3;)'), True)
 
 
 # --- the rules each setting makes -------------------------------------------------------------------------------
@@ -148,20 +164,23 @@ check('off: no rule, whatever is set', make_rules.build(conf(False, programs={'a
 check('every type Allow: no rule', make_rules.build(conf(), catalogue), [])
 got = make_rules.build(conf(programs={'action': 'log'}), catalogue)
 check('Windows programs logged: an alert for PE32, then one for each of its six extensions',
-      [(r['action'], r['keyword'], r['value'], r['sid']) for r in got],
-      [('alert', 'filemagic', 'PE32', 1717001), ('alert', 'fileext', 'exe', 1717011), ('alert', 'fileext', 'dll', 1717012),
-       ('alert', 'fileext', 'scr', 1717013), ('alert', 'fileext', 'com', 1717014), ('alert', 'fileext', 'cpl', 1717015),
-       ('alert', 'fileext', 'msi', 1717016)])
-check('a rule in the form the lab measured on both appliances (2026-11-19)', got[0]['line'],
-      'alert http any any -> any any (msg:"FILETYPES Windows programs and libraries: content PE32"; filemagic:"PE32"; '
-      'sid:1717001; rev:1;)')
+      [(r['action'], r['kind'], r['value'], r['sid']) for r in got],
+      [('alert', 'content', 'PE32', 1717001), ('alert', 'extension', 'exe', 1717011), ('alert', 'extension', 'dll', 1717012),
+       ('alert', 'extension', 'scr', 1717013), ('alert', 'extension', 'com', 1717014), ('alert', 'extension', 'cpl', 1717015),
+       ('alert', 'extension', 'msi', 1717016)])
+check('a rule by content: the mark of a Windows program at the start, and PE where its header says it is', got[0]['line'],
+      'alert http any any -> any any (msg:"FILETYPES Windows programs and libraries: content PE32"; file.data; content:"MZ"; '
+      'startswith; byte_jump:4,60,little,from_beginning; content:"PE|00 00|"; within:4; sid:1717001; rev:2;)')
+check('the keywords it uses, those of the bytes it looks for among them',
+      (got[0]['keywords'], got[1]['keywords'], make_rules.keywords('content:"a;b:c"; pcre:"/^x;within:/s"; depth:4;')),
+      (['byte_jump', 'content', 'file.data', 'startswith', 'within'], ['fileext'], ['content', 'depth', 'pcre']))
 check('an extension\'s rule', got[1]['line'],
       'alert http any any -> any any (msg:"FILETYPES Windows programs and libraries: extension .exe"; fileext:"exe"; '
       'sid:1717011; rev:1;)')
 got = make_rules.build(conf(pdf={'action': 'block'}), catalogue)
 check('PDF blocked: drop rules', [r['line'].split(' ', 1)[0] for r in got], ['drop', 'drop'])
 check('By content off: the extensions\' rules alone',
-      [r['keyword'] for r in make_rules.build(conf(office={'action': 'log', 'magic': False}), catalogue)], ['fileext'] * 3)
+      [r['keywords'] for r in make_rules.build(conf(office={'action': 'log', 'magic': False}), catalogue)], [['fileext']] * 3)
 check('By extension off: the content\'s rules alone',
       [r['value'] for r in make_rules.build(conf(office={'action': 'log', 'extension': False}), catalogue)],
       ['Microsoft Word 2007+', 'Microsoft Excel 2007+', 'Microsoft PowerPoint 2007+', 'Microsoft OOXML'])
@@ -170,11 +189,13 @@ check('both off: no rule for the type', make_rules.build(conf(pdf={'action': 'bl
 check('scripts, which have no content to match: their extensions whatever By content says',
       len(make_rules.build(conf(scripts={'action': 'log', 'magic': True}), catalogue)), 10)
 every = make_rules.build(conf(**{t: {'action': 'block'} for t in types}), catalogue)
-check('every type blocked: one rule a text and an extension, 47 in all', (len(every), len({r['sid'] for r in every})),
-      (47, 47))
+check('every type blocked: one rule a kind of content and an extension, 48 in all',
+      (len(every), len({r['sid'] for r in every})), (48, 48))
 
-# Suricata's grammar for these rules (8.0.8): the header, then msg, the one file keyword, sid, rev
-GRAMMAR = re.compile(r'^(alert|drop) http any any -> any any \(msg:"([^";\\]+)"; (filemagic|fileext):"([^";\\]+)"; '
+# Suricata's grammar for these rules (8.0.9): the header, then msg, the file's data and what is looked for in it or its
+# extension, sid, rev
+GRAMMAR = re.compile(r'^(alert|drop) http any any -> any any \(msg:"([^";\\]+)"; '
+                     r'(?:fileext:"[a-z0-9]+"; |file\.data; (?:[a-z_]+(?::!?(?:"[^";]+"|[a-z0-9,_]+))?; )+)'
                      r'sid:(\d+); rev:(\d+);\)$')
 check('every rule in Suricata\'s grammar for these keywords, nothing escaped that needs escaping',
       [r['line'] for r in every if not GRAMMAR.match(r['line'])], [])
@@ -196,13 +217,13 @@ read = [rule_cache_reads(r['line']) for r in every]
 check('every rule read by the rule cache as written: its sid, its msg whole, its action',
       [(x['sid'], x['msg'], x['action']) for x in read],
       [(str(r['sid']), 'FILETYPES %s: %s' % (types[r['type']]['name'],
-                                             ('content ' + r['value']) if r['keyword'] == 'filemagic' else
+                                             ('content ' + r['value']) if r['kind'] == 'content' else
                                              ('extension .' + r['value'])), r['action']) for r in every])
 text = make_rules.text_of(every, catalogue)
 check('the file: its header says what it is and its sids, then one rule a line', (
     text.splitlines()[0].startswith('# The File Types page\'s rules (os-filetypes)'),
     '# Signature ids 1717000 to 1717999 are this plugin\'s.' in text, text.endswith(')\n'),
-    len([x for x in text.splitlines() if not x.startswith('#')])), (True, True, True, 47))
+    len([x for x in text.splitlines() if not x.startswith('#')])), (True, True, True, 48))
 check('no rules, no file', make_rules.text_of([], catalogue), None)
 check('the rules parsed back from the file as common.rules_in reads them (status.py\'s view)',
       (lambda p: (box.write(p, text), common.rules_in(p))[1])(os.path.join(box.tmp, 'parse.rules')),
@@ -232,6 +253,21 @@ check('write again, the same: nothing changed', make_rules.write(text), False)
 check('write None: the file taken out', (make_rules.write(None), box.exists('RULES')), (True, False))
 check('write None again: nothing to take out', make_rules.write(None), False)
 check('nothing left beside it', sorted(os.listdir(common.RULES_DIR)), [])
+
+
+def full_disk(src, dst):
+    raise OSError(28, 'No space left on device')
+
+
+os.replace = full_disk
+try:
+    make_rules.write(text)
+    raised = None
+except OSError as exc:
+    raised = exc.errno
+os.replace = real_replace
+check('write on a full disk: raised, nothing of it left beside the rules', (raised, sorted(os.listdir(common.RULES_DIR))),
+      (28, []))
 
 
 # --- the Apply, end to end --------------------------------------------------------------------------------------
@@ -443,6 +479,65 @@ check('Apply: the file there and installed_rules.yaml not naming it - asked agai
 status, got = applied()
 check('Apply: then installed as it should be - nothing asked', (got['reload']['why'], box.asked()), ('unchanged', []))
 
+# the installed copy is there and named, but of an earlier file
+
+
+def dated(key, seconds):
+    """The file's time moved by so many seconds from now."""
+    at = make_rules.time.time() + seconds
+    os.utime(box.paths[key], (at, at))
+
+
+SCRIPTS_LOGGED = make_rules.build(conf(scripts={'action': 'log'}), catalogue)
+box.write('CONFIG', config(types={'scripts': ('block', '1', '1')}))
+make_rules.write(make_rules.text_of(make_rules.build(conf(scripts={'action': 'block'}), catalogue), catalogue))
+dated('INSTALLED', -60)     # as an Apply leaves them that is cut off once the file is written
+status, got = applied()
+check('Apply after one cut off between the file and its reload: asked again, the copy the file as it is',
+      (got['changed'], got['reload']['why'], got['reload']['installed'], common.rules_in(common.INSTALLED) ==
+       common.rules_in(common.RULES)), (False, 'not installed', True, True))
+status, got = applied()
+check('Apply once more: nothing asked', (got['reload'], box.asked()), (NOTHING, []))
+dated('INSTALLED', -60)
+status, got = applied()
+check('a copy older than the file by a clock put right, its text the file\'s: nothing asked', (got['reload'], box.asked()),
+      (NOTHING, []))
+box.write('INSTALLED', box.read('RULES').replace('drop http', 'alert http'))
+status, got = applied()
+check('a copy a policy changed, newer than the file: nothing asked', (got['reload'], box.asked()), (NOTHING, []))
+dated('RULES', 86400)
+status, got = applied()
+check('...nor where the file is dated ahead by a clock put right since', (got['reload'], box.asked()), (NOTHING, []))
+dated('RULES', 0)
+dated('INSTALLED', -60)
+status, got = applied()
+check('...older than the file: of an earlier one, as far as can be told, and asked again', got['reload']['why'],
+      'not installed')
+box.install_on_reload = False
+box.answers[('ids', 'reload')] = 'Error (1)'
+box.answers[('ids', 'status')] = 'suricata is not running.'
+box.reload_log = None
+box.write('CONFIG', config(types={'scripts': ('log', '1', '1')}))
+dated('INSTALLED', -60)
+real_log, logged = common.log, []
+common.log = logged.append
+status, got = applied()
+common.log = real_log
+check('Apply, installRules.py failing, Suricata not running: the answer and the system log say the rules are not installed',
+      (got['changed'], got['reload']['answer'], got['reload']['installed'], got['reload']['running'],
+       [line for line in logged if 'not installed' in line]),
+      (True, 'Error (1)', False, False,
+       ['the Intrusion Detection has not installed the rules as written: configctl ids reload said Error (1)']))
+box.install_on_reload = True
+box.answers[('ids', 'reload')] = 'OK'
+box.answers[('ids', 'status')] = 'suricata is running as pid 4242.'
+box.log(VERSION, ENGINE_STARTED)            # its start read the copy of before
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+status, got = applied()
+check('Apply after it, Suricata started since on the copy of before: asked again, installed',
+      (got['changed'], got['reload'].get('why'), got['reload'].get('installed'), common.rules_in(common.INSTALLED)),
+      (False, 'not installed', True, {r['sid']: 'alert' for r in SCRIPTS_LOGGED}))
+
 box.write('CONFIG', config(types={'scripts': ('block', '1', '1')}, ids={'enabled': '0'}))
 status, got = applied()
 check('Apply, the Intrusion Detection off: the file written, nothing reloaded',
@@ -455,6 +550,21 @@ check('Apply, the plugin off: the file taken out, the reload asked',
       (got['enabled'], got['rules'], got['file'], box.exists('RULES'), got['reload']['why']),
       (False, 0, False, False, 'changed'))
 check('Apply, the plugin off: the installed copy gone with the reload', box.exists('INSTALLED'), False)
+# the rules taken out while Suricata could not reload: it goes on with those it has
+box.write('CONFIG', config(types={'scripts': ('block', '1', '1')}))
+applied()
+box.write('CONFIG', config(enabled=False, types={'scripts': ('block', '1', '1')}))
+box.reload_log = ['<Notice> -- rule reload starting', '<Error> -- initializing detection engine context failed.']
+status, got = applied()
+box.reload_log = ['<Notice> -- rule reload starting', '<Notice> -- rule reload complete']
+failed = got['reload']['loaded']['state'], got['reload']['installed'], box.exists('INSTALLED')
+status, got = applied()
+check('Apply, the plugin off, Suricata\'s reload failed: the copy gone all the same, and the next Apply asks again',
+      (failed, got['changed'], got['reload'].get('why'), (got['reload'].get('loaded') or {}).get('state')),
+      (('failed', True, False), False, 'again', 'complete'))
+status, got = applied()
+check('Apply once more, the plugin off and Suricata without the rules: nothing asked', (got['reload'], box.asked()),
+      (NOTHING, []))
 box.write(os.path.join(common.STATE, 'apply.json'), json.dumps({'last_reload': {'asked': True, 'answer': 'Error (1)',
                                                                                 'kept': False, 'running': True}}))
 status, got = applied()
@@ -463,8 +573,8 @@ check('Apply, the plugin off, nothing installed, the last reload not ended: noth
 
 box.write('CONFIG', config(types={'android': ('log', '1', '1')}))
 status, got = applied(['--print'])
-check('--print: the rules the settings make, written nowhere', (got['rules'], 'filemagic:"Android package"' in got['text'],
-      box.exists('RULES'), box.asked()), (2, True, False, []))
+check('--print: the rules the settings make, written nowhere', (got['rules'], 'content:"AndroidManifest.xml"' in got['text'],
+      box.exists('RULES'), box.asked()), (3, True, False, []))
 
 box.write('CONFIG', config(types={'pdf': ('block', '0', '0'), 'scripts': ('log', '1', '0')}))
 status, got = applied(['--print'])
@@ -544,6 +654,24 @@ if common.fcntl is not None:
                 held = True
     check('the lock: held whole while an Apply runs, so a second one waits', held, True)
 
+real_lock = common.Lock
+
+
+class Waited(real_lock):
+    """The lock got once another Apply has ended, the settings changed meanwhile."""
+
+    def __enter__(self):
+        box.write('CONFIG', config(types={'pdf': ('block', '1', '1')}))
+        return super().__enter__()
+
+
+box.write('CONFIG', config(types={'pdf': ('log', '1', '1')}))
+common.Lock = Waited
+status, got = applied()
+common.Lock = real_lock
+check('an Apply that waited for another writes the settings as they are once it has the lock',
+      (got['types'], common.rules_in(common.RULES)), ({'pdf': 'block'}, {1717501: 'drop', 1717511: 'drop'}))
+
 # --- Suricata's log as OPNsense keeps it: day files, latest.log a link moved hourly -----------------------------
 
 
@@ -587,6 +715,47 @@ box.log('<Notice> -- rule reload complete')             # syslog-ng's new file o
 check('loaded(): a day file rotated after the mark - its rest read by its inode under its new name, then the new file',
       ([os.path.basename(f[0]) for f in common.log_files()], make_rules.loaded(asked(mark), 0)['state']),
       (['suricata_20261120.0001.log', 'suricata_20261120.log'], 'complete'))
+box.clear_log()
+box.log('<Notice> -- rule reload complete', day='20990101')     # by a clock years ahead, put right since
+box.log(VERSION)
+mark = common.log_mark()
+box.log(*RELOAD)
+check('a day file dated years ahead: left out, today\'s the newest, and the reload in it seen',
+      ([os.path.basename(f[0]) for f in common.log_files()], make_rules.loaded(asked(mark), 0)['state']),
+      (['suricata_20261120.log'], 'complete'))
+box.clear_log()
+box.log(VERSION, day='20261119')
+mark = common.log_mark()
+box.log(*RELOAD, day='20261119')                    # what became of it, in a file gone since
+os.unlink(box.day_file('20261119'))
+box.log(VERSION.replace('This is Suricata version', 'Signature(s) loaded by'))
+record = dict(asked(mark), answer='OK', running=True)
+check('the day the reload was asked expired, nothing of a load in the later ones: configd\'s answer is all there is, not '
+      '"not taken yet"', (make_rules.outcome(record)['state'], make_rules.in_suricata(record), make_rules.unsettled(record)),
+      ('unknown', True, False))
+box.log(*RELOAD[:1])
+check('...a reload begun in the later ones: read', make_rules.outcome(record)['state'], 'loading')
+box.clear_log()
+box.log(VERSION)
+mark = common.log_mark()
+os.rename(box.day_file(), box.day_file() + '.kept')     # its inode not given to the next file
+box.log('<Notice> -- rule reload starting', '<Error> -- initializing detection engine context failed.')
+check('the log cleared on its page the same day: the new file of that name read whole',
+      make_rules.outcome(asked(mark))['state'], 'failed')
+os.unlink(box.day_file() + '.kept')
+box.clear_log()
+box.log(VERSION)
+mark = common.log_mark()
+with open(box.day_file(), 'w', encoding='utf-8'):       # cleared, and the new file given the old one's inode
+    pass
+box.log('<Info> -- x')
+check('...the new file of the inode of the old, with nothing of a load in it: shorter than the mark says, so not known',
+      (common.log_files()[-1][1] == mark['inode'], make_rules.outcome(asked(mark))['state']), (True, 'unknown'))
+box.clear_log()
+tomorrow = make_rules.time.strftime('%Y%m%d', make_rules.time.localtime(make_rules.time.time() + 86400))
+box.log(VERSION, day=tomorrow)
+check('tomorrow\'s, by a clock a little ahead: taken', os.path.basename(common.log_files()[-1][0]),
+      'suricata_%s.log' % tomorrow)
 box.clear_log()
 check('loaded(): a log that cannot be read - not known', make_rules.loaded(asked(None), 0)['state'], 'unknown')
 check('loaded(): no day file at all at the end of the wait (syslog-ng writes none) - not known',

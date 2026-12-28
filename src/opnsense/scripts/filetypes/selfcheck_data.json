@@ -135,6 +135,34 @@
    "entry": "ids status",
    "part": null,
    "section": "configd"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py: record['alert_sid'] = record['alert']['signature_id']",
+   "part": null,
+   "path": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py",
+   "section": "texts",
+   "text": "record['alert_sid'] = record['alert']['signature_id']"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py: record['alert_action'] = record['alert']['action']",
+   "part": null,
+   "path": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py",
+   "section": "texts",
+   "text": "record['alert_action'] = record['alert']['action']"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py: result['total_rows'] += 1",
+   "part": null,
+   "path": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py",
+   "section": "texts",
+   "text": "result['total_rows'] += 1"
+  },
+  {
+   "entry": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py: result['rows'].append(record)",
+   "part": null,
+   "path": "/usr/local/opnsense/scripts/suricata/queryAlertLog.py",
+   "section": "texts",
+   "text": "result['rows'].append(record)"
   }
  ],
  "own": [

@@ -33,12 +33,9 @@ done
 rm -rf "${PYC}"
 trap - EXIT
 
-# plugin files: src/ maps to /usr/local
-# The public keys a release must be signed with for self-update.py to install it (its SIGNED
-# RELEASES) are the set this tree holds and no other: the installed ones go first, so a key the tree
-# dropped goes with this install.
-rm -rf /usr/local/opnsense/scripts/filetypes/release-keys
-cp -R "${HERE}/src/" /usr/local/
+# plugin files: src/ maps to /usr/local. copy-files.sh lays each of them down whole or not at all, and
+# leaves the release keys this tree holds and no other.
+sh "${HERE}/install/copy-files.sh" "${HERE}/src" /usr/local/ os-filetypes
 chmod 644 /usr/local/opnsense/scripts/filetypes/release-keys/*.pub
 chmod 755 /usr/local/opnsense/scripts/filetypes/make_rules.py /usr/local/opnsense/scripts/filetypes/status.py \
     /usr/local/opnsense/scripts/filetypes/matches.py /usr/local/opnsense/scripts/filetypes/self-update.py \
@@ -58,7 +55,9 @@ rm -f /var/db/os-filetypes/matches.json
 install -d -m 0755 /usr/local/share/os-filetypes
 
 # reload configd actions, menu and ACL caches
-service configd restart > /dev/null
+# configd is asked again where another plugin's install was starting it at that moment, which its rc
+# script answers with an error
+service configd restart > /dev/null || { sleep 2; service configd restart > /dev/null; }
 # PHP keeps them in its own temporary directory on 26.7 (/var/lib/php/tmp); /tmp is where they were.
 # And the page as PHP compiled it, so an update is shown at once.
 rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cache.json \
@@ -75,11 +74,15 @@ fi
 
 # What the page's Apply does: the rules the settings make written into the Intrusion Detection's rule
 # directory - none while off, the file taken out then - and its rules reloaded where that changed them, so an
-# update with new types takes them at once.
-STATE="off until it is turned on in Settings"
-if configctl filetypes apply 2> /dev/null | grep -q '"enabled": true'; then
-    STATE="on"
-fi
+# update with new types takes them at once. -w: configd, restarted above, may need longer than its rc script
+# waits for the socket. An answer that says neither on nor off is an Apply that did not finish. Its first
+# "enabled" is File Types' own; the Intrusion Detection's comes after it, under "ids".
+STATE=$(configctl -w 60 filetypes apply 2> /dev/null) || STATE=
+case ${STATE#*'"enabled": '} in
+true*)  STATE="on" ;;
+false*) STATE="off until it is turned on in Settings" ;;
+*)      STATE="its Apply did not finish: press Apply on the page" ;;
+esac
 
 # selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
 # The self-check (selfcheck.py), as after every install or update of the plugin: its hooks made runnable, and
@@ -89,6 +92,11 @@ fi
 chmod 755 /usr/local/opnsense/scripts/filetypes/selfcheck.py /usr/local/opnsense/scripts/filetypes/selfcheck_probe.php \
     /usr/local/etc/rc.syshook.d/start/50-filetypes-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-filetypes-selfcheck
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/filetypes-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-filetypes-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-filetypes-selfcheck.pkgsave
 /usr/sbin/daemon -f /usr/local/opnsense/scripts/filetypes/selfcheck.py --after install --wait > /dev/null 2>&1 || true
 # selfcheck: end
 

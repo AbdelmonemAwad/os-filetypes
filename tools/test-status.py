@@ -18,8 +18,10 @@ IPS mode only, and not where os-xgs-npu says Suricata sees each connection's sta
 own where it is installed, here from the interfaces' MTU and netmap's buffer where it is not, and none in IDS mode;
 each answer of os-xgs-npu that is no object (an empty list among them) taken as not read, with no check of its own
 made in its place; the rules file read by type; the rules as installed - as written, changed by a policy, turned
-off in Rules, not installed yet - with the policy named from the rule cache, and the cache unreadable said; a rule
-of another file inside the block; the last Apply and today's matches passed on; a config.xml that cannot be read.
+off in Rules, not installed yet, the installed copy of an earlier file - with the policy named from the rule cache,
+and the cache unreadable said; the types whose rules are still in the file while the plugin is off, or in the
+installed copy once the file is gone; a rule of another file inside the block; the last Apply and today's matches
+passed on; a config.xml that cannot be read.
 
     python3 tools/test-status.py"""
 import io
@@ -29,6 +31,7 @@ import shutil
 import sys
 import tempfile
 
+os.environ['SELFCHECK_RECORD'] = ''     # nothing switched off by the self-check, wherever this runs
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fakebox import Box, check, done, config                            # noqa: E402
 import common                                                            # noqa: E402
@@ -85,16 +88,18 @@ check('without os-xgs-npu: not asked, Block offered, no MTU over', (got['project
       got['mtu_over'], 'xgs status' in box.asked()), (False, None, True, [], False))
 check('the rules file by type and kind of match', got['rules'], {'file': True, 'count': 9, 'types': {
     'programs': 'block', 'pdf': 'log'}, 'kinds': {'programs': {'content': 1, 'extension': 6}, 'pdf': {'content': 1,
-                                                                                                    'extension': 1}}})
+                                                                                                    'extension': 1}},
+    'left': []})
 check('as applied: nothing waits for Apply', got['pending'], [])
 check('as installed: as written, nothing changed, nothing missing',
       (got['effective']['installed'], got['effective']['changed'], got['effective']['missing'], got['effective']['cache'],
        got['effective']['types']['programs']['in_force'], got['effective']['types']['pdf']['in_force']),
       (True, 0, 0, True, {'block': 7}, {'log': 2}))
 check('configd asked: ids status, ids query rules for the block\'s ids, ids query alerts',
-      box.asked(), ['ids status', 'ids query rules 0 0 sid/1717* sid', 'ids query alerts 500 0 alert_sid/1717[0-9][0-9][0-9]$ '])
+      box.asked(), ['ids status', 'ids query rules 0 0 sid/1717* sid', 'ids query alerts 500 0 FILETYPES '])
 check('the last Apply passed on', (got['last_apply']['rules'], got['last_apply']['reload']['loaded']['state']), (9, 'complete'))
-check('the matches of today passed on', got['matches'], {'read': True, 'today': 0, 'blocked_today': 0, 'more': False})
+check('the matches of today passed on', got['matches'], {'read': True, 'today': 0, 'blocked_today': 0, 'more': False,
+                                                         'today_more': False})
 check('the block\'s ids for the page', (got['first'], got['last']), (1717000, 1717999))
 check('the last reload asked, read in Suricata\'s log now: complete, loaded', (got['reload']['state'],
       got['reload']['loaded'], got['reload']['kept'], got['reload']['why']), ('complete', True, True, 'changed'))
@@ -125,7 +130,8 @@ check('local logging off: the reload not followed, configd\'s OK taken - loaded,
 VERSION = '<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode'
 ENGINE_STARTED = '<Notice> -- Threads created -> W: 4 FM: 1 FR: 1   Engine started.'
 REFUSE = ('<Error> -- error parsing signature "drop http any any -> any any (msg:"FILETYPES Windows programs and '
-          'libraries: content PE32"; filemagic:"PE32"; sid:1717001; rev:1;)" from file %s at line 5' % common.INSTALLED)
+          'libraries: content PE32"; file.data; content:"MZ"; startswith; byte_jump:4,60,little,from_beginning; '
+          'content:"PE|00 00|"; within:4; sid:1717001; rev:2;)" from file %s at line 5' % common.INSTALLED)
 box.reload_log = ['<Notice> -- rule reload starting', REFUSE, '<Notice> -- rule reload complete']
 write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '0')})
 code, got = run()
@@ -220,6 +226,44 @@ code, got = run()
 check('no installed copy yet: every rule missing', (got['effective']['installed'], got['effective']['missing'],
       got['effective']['changed']), (False, 9, 0))
 
+# the installed copy of an earlier file, its programs logged: an Apply cut off before its reload, or whose
+# installRules.py failed
+write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '1')})
+box.write('INSTALLED', box.read('RULES').replace('drop http', 'alert http'))
+code, got = run()
+newer = got['effective']['missing'], got['effective']['changed'], got['effective']['types']['programs']['in_force']
+stood = os.stat(common.RULES).st_mtime
+os.utime(common.INSTALLED, (stood - 60, stood - 60))
+code, got = run()
+check('the installed copy older than the file, its text another: every rule not installed yet, none said to be changed by a '
+      'policy - as it is said of a copy made since', (got['effective']['installed'], got['effective']['missing'],
+                                                      got['effective']['changed'],
+                                                      got['effective']['types']['programs']['in_force'], newer),
+      (False, 9, 0, {}, (0, 7, {'log': 7})))
+write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '1')})
+
+# off, and the rules still there: the configuration restored to one with the plugin off, no Apply since
+box.write('CONFIG', config(enabled=False, types={'programs': ('block', '1', '1')}))
+code, got = run()
+check('off with no Apply since: the types whose rules are still in the file wait for one',
+      (got['enabled'], got['rules']['count'], got['rules']['left'], got['pending']), (False, 9, [], ['programs', 'pdf']))
+box.install_on_reload = False               # the Apply took the file out, installRules.py failed
+write_rules({'programs': ('block', '1', '1')}, enabled=False)
+box.install_on_reload = True
+code, got = run()
+check('off, the file gone and the installed copy still there: its types wait for an Apply',
+      (got['rules']['file'], got['rules']['count'], got['rules']['left'], got['pending'],
+       got['last_apply']['reload']['installed']), (False, 0, ['programs', 'pdf'], ['programs', 'pdf'], False))
+box.write('CONFIG', config(enabled=False, ids={'enabled': '0'}))
+code, got = run()
+check('that copy with the Intrusion Detection off: nothing loads it, and nothing waits', (got['rules']['left'],
+                                                                                        got['pending']), ([], []))
+write_rules({'programs': ('block', '1', '1')}, enabled=False)
+code, got = run()
+check('off and applied: nothing left, nothing waits', (got['rules']['left'], got['pending'], got['reload']['loaded']),
+      ([], [], True))
+write_rules({'programs': ('block', '1', '1'), 'pdf': ('log', '1', '1')})
+
 # the Intrusion Detection's own state
 box.answers[('ids', 'status')] = 'suricata is not running.'
 box.log('<Notice> -- This is Suricata version 8.0.8 RELEASE running in SYSTEM mode',
@@ -267,7 +311,7 @@ write_rules({'programs': ('block', '1', '1')}, ids={'enabled': '0'})
 code, got = run()
 check('the Intrusion Detection off: not running, nothing asked of it but the alerts, nothing installed read',
       (got['ids']['enabled'], got['ids']['running'], got['effective'], box.asked()),
-      (False, False, None, ['ids query alerts 500 0 alert_sid/1717[0-9][0-9][0-9]$ ']))
+      (False, False, None, ['ids query alerts 500 0 FILETYPES ']))
 
 # os-xgs-npu installed: its front ports its own to judge (ids_mtu.py), every other interface the plugin's
 FRONT = {'lan': ('F1 to PC', 'oxp0'), 'opt1': ('LAGG of F3 and F4', 'lagg0')}

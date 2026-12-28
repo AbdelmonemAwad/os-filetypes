@@ -19,18 +19,18 @@ Detection's rule directory, and the Intrusion Detection's rules reloaded so that
     make_rules.py --follow   the follower of a reload Suricata did not take while it was starting (configctl -d
                              filetypes follow, which the Apply starts): asked again once Suricata has started
 
-WHERE (phase 0, settled point 1): /usr/local/etc/suricata/rules/os-filetypes.rules, OPNsense's rule source
+WHERE: /usr/local/etc/suricata/rules/os-filetypes.rules, OPNsense's rule source
 directory, then `configctl ids reload` - installRules.py, which copies every *.rules file there into opnsense.rules/
 with the owner's changes per rule and the Intrusion Detection's policies applied, names it in installed_rules.yaml
 and indexes it for the Rules tab, then Suricata's rules swapped live by its USR2 signal, without a restart. A
 rules update leaves the file: it removes only rulesets it knows. Measured on both lab appliances (2026-11-19): the
 file named in installed_rules.yaml, its rules loaded, no error.
 
-WHAT (settled points 2 to 4): for each type set to Log an alert rule, to Block a drop rule, one for each text
-libmagic names the type by (filemagic, where By content is on) and one for each extension (fileext, where By
-extension is on), with the signature ids types.json gives - in the form the lab measured:
+WHAT: for each type set to Log an alert rule, to Block a drop rule, one for each kind of
+content (what types.json's match looks for in file.data, where By content is on) and one for each extension
+(fileext, where By extension is on), with the signature ids types.json gives:
 
-    alert http any any -> any any (msg:"FILETYPES PDF documents: content PDF document"; filemagic:"PDF document"; sid:1717501; rev:1;)
+    alert http any any -> any any (msg:"FILETYPES PDF documents: content PDF document"; file.data; content:"%PDF-"; depth:1028; sid:1717501; rev:2;)
 
 Allow writes no rule. Off, or every type Allow: no file. A drop is a drop only in IPS mode; in IDS mode Suricata
 listens, and it is the page that says Block is logged only there. A rule whose signature id another rules file of
@@ -38,11 +38,11 @@ the directory has is not written (common.taken_sids()): of two rules with one si
 depends on the order of the files; the answer names it, and so does the page.
 
 THE RELOAD is asked where the file changed, where the installed rules do not carry it as they should (the file
-there and no copy installed, or the reverse), and where the last reload asked did not bring the rules into
-Suricata - otherwise nothing is reloaded, so an Apply that changes nothing does not make Suricata load its rules
-again. Where the Intrusion Detection is off nothing is reloaded at an Apply: its own Apply, when it is turned on,
-installs every rules file there, this one with them. The removal reloads
-wherever this file or its installed copy was there, so nothing of the plugin is left in what Suricata loads.
+there and no copy installed, or one older than the file, or the reverse), and where the last reload asked did not
+bring the rules into Suricata, or take them out of it - otherwise nothing is reloaded, so an Apply that changes
+nothing does not make Suricata load its rules again. Where the Intrusion Detection is off nothing is reloaded at an
+Apply: its own Apply, when it is turned on, installs every rules file there, this one with them. The removal
+reloads wherever this file or its installed copy was there, so nothing of the plugin is left in what Suricata loads.
 configctl returns once installRules.py has run and the signal is sent: Suricata loads the rules after it. So where
 Suricata runs, its log is read a second at a time, LOADED_WAIT seconds at most, for its "rule reload complete"
 line, and for every rule of this file it refused ("error parsing signature ... os-filetypes.rules") - the answer
@@ -66,6 +66,7 @@ for the page. One Apply at a time (common.Lock).
 
 import json
 import os
+import re
 import sys
 import time
 
@@ -89,8 +90,17 @@ HEADER = (
 )
 
 
+QUOTED = re.compile(r'"[^"]*"')
+
+
+def keywords(options):
+    """The keywords a rule's options use, each once: what stands before a : or a ;, outside the quotes."""
+    names = [part.split(':', 1)[0].strip() for part in QUOTED.sub('', options).split(';')]
+    return sorted({name for name in names if name})
+
+
 def made(conf, catalogue, safe=True):
-    """Every rule the settings make, in the catalogue's order: [{'sid', 'action', 'keyword', 'value', 'type', 'kind'
+    """Every rule the settings make, in the catalogue's order: [{'sid', 'action', 'keywords', 'value', 'type', 'kind'
     ('content' or 'extension'), 'line'}]. None while the self-check has the rules off (selfcheck.py), unless safe is
     False - the self-check's own look at what they would be."""
     rules = []
@@ -104,16 +114,16 @@ def made(conf, catalogue, safe=True):
             continue
         found = []
         if chosen['magic']:
-            found += [(e['sid'], 'filemagic', e['text'], 'content', 'content %s' % e['text'], e.get('rev', 1))
+            found += [(e['sid'], 'file.data; ' + e['match'], e['text'], 'content', 'content %s' % e['text'], e.get('rev', 1))
                       for e in kind['magic']]
         if chosen['extension']:
-            found += [(e['sid'], 'fileext', e['ext'], 'extension', 'extension .%s' % e['ext'], e.get('rev', 1))
-                      for e in kind['extensions']]
-        for sid, keyword, value, how, what, rev in found:
-            msg = 'FILETYPES %s: %s' % (kind['name'], what)
-            rules.append({'sid': sid, 'action': action, 'keyword': keyword, 'value': value, 'type': kind['id'],
-                          'kind': how, 'line': '%s %s any any -> any any (msg:"%s"; %s:"%s"; sid:%d; rev:%d;)'
-                                               % (action, protocol, msg, keyword, value, sid, rev)})
+            found += [(e['sid'], 'fileext:"%s";' % e['ext'], e['ext'], 'extension', 'extension .%s' % e['ext'],
+                       e.get('rev', 1)) for e in kind['extensions']]
+        for sid, options, value, how, what, rev in found:
+            msg = '%s %s: %s' % (common.SIGNATURE, kind['name'], what)
+            rules.append({'sid': sid, 'action': action, 'keywords': keywords(options), 'value': value, 'type': kind['id'],
+                          'kind': how, 'line': '%s %s any any -> any any (msg:"%s"; %s sid:%d; rev:%d;)'
+                                               % (action, protocol, msg, options, sid, rev)})
     return rules
 
 
@@ -158,10 +168,17 @@ def write(content, path=None):
             return False
         return True
     temporary = os.path.join(os.path.dirname(path), '.%s.%d.new' % (os.path.basename(path), os.getpid()))
-    with open(temporary, 'w', encoding='utf-8', newline='\n') as handle:
-        handle.write(content)
-    os.chmod(temporary, 0o644)
-    os.replace(temporary, path)
+    try:
+        with open(temporary, 'w', encoding='utf-8', newline='\n') as handle:
+            handle.write(content)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except OSError:             # a full disk: nothing of it left beside the rules
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
     return True
 
 
@@ -176,10 +193,23 @@ def installed():
     return os.path.exists(common.INSTALLED), listed
 
 
+def stale():
+    """Whether the installed copy is of an earlier file: installRules.py writes every copy again at each run, so one
+    older than the file says it has not run to its end since the file was written - an Apply cut off before its reload,
+    a run that failed. Not where the copy has the file's own text, whatever the clock did between the two; and a file
+    dated ahead of the clock says nothing."""
+    try:
+        written, copied = os.stat(common.RULES).st_mtime, os.stat(common.INSTALLED).st_mtime
+    except OSError:
+        return False
+    return copied < written <= time.time() and (current(common.INSTALLED) or '').strip() != (current() or '').strip()
+
+
 def matches_install(content):
-    """Whether what is installed is what the file asks: copied and listed where there are rules, neither where none."""
+    """Whether what is installed is what the file asks: copied since it was written, and listed, where there are
+    rules; neither where none."""
     copy, listed = installed()
-    return (copy and listed) if content is not None else not (copy or listed)
+    return (copy and listed and not stale()) if content is not None else not (copy or listed)
 
 
 def reloaded(text):
@@ -214,7 +244,8 @@ def outcome(record):
         failed     a reload that kept the rules Suricata had, and none complete since
         loading    a reload begun and not ended
         pending    nothing yet
-        unknown    the log not kept here, or not to be read: configd's answer is all there is"""
+        unknown    the log not kept here, or not to be read, or the file it was marked in gone since with nothing of
+                   a reload or a start in the later ones: configd's answer is all there is"""
     if not isinstance(record, dict) or not record.get('kept'):
         return {'state': 'unknown', 'refused': []}
     text = common.log_after(record.get('mark'))
@@ -242,6 +273,8 @@ def outcome(record):
             restarted = False
     if restarted:
         return {'state': 'restarted', 'refused': []}
+    if state == 'pending' and common.log_gone(record['mark']):
+        state = 'unknown'
     return {'state': state, 'refused': refused}
 
 
@@ -314,14 +347,19 @@ def token():
 
 def reload_ids(why, wait=None, kept=True):
     """`configctl ids reload`, and where Suricata runs its own reload waited for in its log - where the log is kept
-    (common.log_kept()): {'asked': True, 'why', 'at', 'token', 'mark', 'after', 'kept', 'answer', 'running',
-    'loaded'}."""
+    (common.log_kept()): {'asked': True, 'why', 'at', 'token', 'mark', 'after', 'kept', 'answer', 'installed',
+    'running', 'loaded'}. installed: what the Intrusion Detection has installed is what the file asks - False where
+    installRules.py failed, whose error configd tells by its number alone."""
     record = {'asked': True, 'why': why, 'at': common.now(), 'token': token()}
     record['mark'] = common.log_mark() if kept else None
     answer, problem = common.configctl(['ids', 'reload'], RELOAD_TIMEOUT)
     record['after'] = common.log_mark() if kept else None
     record['kept'] = record['mark'] is not None and record['after'] is not None
     record['answer'] = answer if answer is not None else problem
+    record['installed'] = matches_install(current())
+    if not record['installed']:
+        common.log('the Intrusion Detection has not installed the rules as written: configctl ids reload said %s'
+                   % (record['answer'] or 'nothing'))
     record['running'] = common.suricata_running()
     if record['running']:
         record['loaded'] = loaded(record, wait) if record['kept'] else {'state': 'unknown', 'refused': [], 'seconds': 0}
@@ -374,7 +412,8 @@ def ask_again(name):
     return state
 
 
-def apply(argv):
+def planned():
+    """What the settings make now: (config.xml's root, the answer's beginning, the file's text - None for none)."""
     catalogue = common.load_types()
     root = common.read_config()
     conf = common.settings(root, catalogue)
@@ -386,10 +425,18 @@ def apply(argv):
               'types': {r['type']: conf['types'][r['type']]['action'] for r in rules},
               'left_out': left_out(conf, catalogue, taken),
               'ids': {'enabled': ids['enabled'], 'mode': ids['mode']}}
+    return root, answer, content
+
+
+def apply(argv):
     if '--print' in argv:
+        _, answer, content = planned()
         answer['text'] = content or ''
         return answer
     with common.Lock():
+        # read once the lock is held: an Apply that waited for another writes the settings as they are now
+        root, answer, content = planned()
+        ids = answer['ids']
         last = common.read_json('apply.json') or {}
         record = last.get('last_reload') if isinstance(last.get('last_reload'), dict) else None
         answer['changed'] = write(content)
@@ -399,7 +446,8 @@ def apply(argv):
                 why = 'changed'
             elif not matches_install(content):
                 why = 'not installed'
-            elif content is not None and unsettled(record):
+            elif unsettled(record) and (content is not None or record.get('kept')):
+                # rules taken out too: Suricata goes on with those it has until its log says it reloaded without them
                 why = 'again'
         if why:
             answer['reload'] = record = reload_ids(why, kept=common.log_kept(root))
@@ -412,7 +460,7 @@ def apply(argv):
         answer['reload']['followed'] = follow_later()
     if answer['changed']:
         common.log('rules written: %d (%s)%s%s' % (
-            len(rules), ', '.join('%s %s' % (k, v) for k, v in sorted(answer['types'].items())) or 'none',
+            answer['rules'], ', '.join('%s %s' % (k, v) for k, v in sorted(answer['types'].items())) or 'none',
             '; not written, the sid another file\'s: %s' % ', '.join('%d (%s)' % (r['sid'], r['file'])
                                                                      for r in answer['left_out'])
             if answer['left_out'] else '',

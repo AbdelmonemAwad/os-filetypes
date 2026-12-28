@@ -13,9 +13,9 @@ with stand-ins and no OPNsense; the common part is tools/test-selfcheck-core.py'
 
   - make_rules.made(): the catalogue's rules while on, none while the rules are off - and all of them still for
     the self-check's own look (safe=False);
-  - keywords: a stand-in Suricata listing its keywords as --list-keywords=csv prints them, filemagic and fileext
-    among them, passes; one without filemagic fails; no rule of the plugin's: not looked at; a list that did not
-    come or is not read as one is no answer, and so is a configuration that cannot be read;
+  - keywords: a stand-in Suricata listing its keywords as --list-keywords=csv prints them, each the rules use
+    among them, passes; one without any one of them fails by its name; no rule of the plugin's: not looked at; a
+    list that did not come or is not read as one is no answer, and so is a configuration that cannot be read;
   - rules-taken: a reload whose outcome refused a rule of the file is an error line, switching nothing off;
   - in use while a type is logged or blocked; switch() runs the Apply, and one that failed, or whose reload was not
     taken, is an error; residue() the file or its installed copy;
@@ -54,7 +54,9 @@ conf = {'enabled': True, 'types': {kind['id']: {'action': 'block', 'magic': True
 record = os.path.join(WORK, 'selfcheck.json')
 os.environ['SELFCHECK_RECORD'] = ''
 every = make_rules.made(conf, catalogue)
-ok(every and {r['keyword'] for r in every} == {'filemagic', 'fileext'}, 'on: the catalogue\'s rules, by content and by extension (%d)' % len(every))
+used = sorted({k for r in every for k in r['keywords']})
+ok(every and {r['kind'] for r in every} == {'content', 'extension'} and {'file.data', 'fileext'} < set(used) and
+   'filemagic' not in used, 'on: the catalogue\'s rules, by content and by extension (%d)' % len(every))
 with open(record, 'w') as h:
     json.dump({'off': {'rules': {'since': 1}}}, h)
 os.environ['SELFCHECK_RECORD'] = record
@@ -71,16 +73,25 @@ os.chmod(suricata, os.stat(suricata).st_mode | stat.S_IEXEC)
 selfcheck.SURICATA = suricata
 from_settings, selfcheck.wanted = selfcheck.wanted, lambda: every
 HEAD = 'name;description;app layer protocols;features;documentation\n'
-with open(listing, 'w') as h:
-    h.write(HEAD + 'sid;set rule ID;Unset;none;https://docs.suricata.io\n'
-            'filemagic;match on the information libmagic returns about a file;Unset;none;x\n'
-            'fileext;match on the extension of a file name;Unset;none;x\n')
-ok(selfcheck.keywords() == '', 'Suricata listing filemagic and fileext: passes')
-with open(listing, 'w') as h:
-    h.write(HEAD + 'sid;set rule ID;Unset;none;x\nfile.magic;sticky buffer;Unset;none;x\nfileext;x;Unset;none;x\n')
-ok('filemagic' in selfcheck.keywords(), 'a Suricata without filemagic - a keyword retired - fails')
-selfcheck.wanted = lambda: [r for r in every if r['keyword'] == 'fileext']
-ok(selfcheck.keywords() == '', 'only fileext used: filemagic not asked for')
+
+
+def lists(*names):
+    with open(listing, 'w') as h:
+        h.write(HEAD + 'sid;set rule ID;Unset;none;https://docs.suricata.io\n'
+                + ''.join('%s;what it is for;Unset;none;x\n' % name for name in names))
+
+
+lists('msg', *used)
+ok(selfcheck.keywords() == '', 'Suricata listing every keyword the rules use (%s): passes' % ', '.join(used))
+said = {}
+for name in used:
+    lists(*[k for k in used if k != name])
+    said[name] = selfcheck.keywords()
+ok(all(line.endswith('the keyword ' + name) for name, line in said.items()),
+   'a Suricata without any one of them - a keyword retired - fails, by its name')
+lists('file.magic', 'fileext')
+selfcheck.wanted = lambda: [r for r in every if r['kind'] == 'extension']
+ok(selfcheck.keywords() == '', 'only fileext used: the keywords of the rules by content not asked for')
 selfcheck.wanted = lambda: []
 ok(selfcheck.keywords() == '', 'no rule of the plugin\'s: not looked at')
 selfcheck.wanted = lambda: every
