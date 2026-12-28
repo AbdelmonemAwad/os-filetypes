@@ -1,7 +1,9 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/banner-light.svg">
-  <img src="docs/images/readme/banner-light.svg" alt="os-filetypes - Files allowed, logged or blocked by their type" width="100%">
+  <source media="(min-width: 641px) and (prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/top/os-filetypes-dark.svg">
+  <source media="(min-width: 641px) and (prefers-color-scheme: light)" srcset="https://npuforge.org/readme/top/os-filetypes-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://npuforge.org/readme/top/os-filetypes-narrow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://npuforge.org/readme/top/os-filetypes-narrow-light.svg">
+  <img src="https://npuforge.org/readme/top/os-filetypes-light.svg" alt="os-filetypes - Files allowed, logged or blocked by their type. os-xgs-npu turns two, December 2024 to December 2026. Thank you to everyone who tested, reported and contributed. Happy New Year 2027." width="100%">
 </picture>
 
 > [!CAUTION]
