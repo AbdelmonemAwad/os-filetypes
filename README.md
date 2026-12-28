@@ -515,7 +515,7 @@ keeps or leaves as its owner chose.
 
 | Part | Switched off | What it looks at |
 |---|---|---|
-| File type rules | The plugin's rules file is taken out of the Intrusion Detection's rules, which are reloaded without it: no file is logged or dropped for its type, and the rest of the Intrusion Detection goes on. The page says so above its tabs, and nothing of it waits for an Apply. | Suricata still taking the keywords the rules are written with (filemagic, fileext), and the folder of the Intrusion Detection's rules they are written in. |
+| File type rules | The plugin's rules file is taken out of the Intrusion Detection's rules, which are reloaded without it: no file is logged or dropped for its type, and the rest of the Intrusion Detection goes on. The page says so above its tabs, and nothing of it waits for an Apply. | Suricata still taking the keywords the rules are written with (file.data, fileext and the others), and the folder of the Intrusion Detection's rules they are written in. |
 
 Also looked at, each a line in the system log that switches nothing off: a rule of the plugin's that Suricata
 refused at its last reload (`rules-taken`), and what an Apply uses of OPNsense's: installRules.py and the
