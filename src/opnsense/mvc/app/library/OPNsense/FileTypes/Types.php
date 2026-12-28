@@ -15,8 +15,8 @@
 namespace OPNsense\FileTypes;
 
 /**
- * The file types of scripts/filetypes/types.json, for the page's API: their ids, names, the texts libmagic names
- * them by and their extensions. The same file the scripts write the rules from, read only; a file that cannot be
+ * The file types of scripts/filetypes/types.json, for the page's API: their ids, names, the kinds of content they
+ * are known by and their extensions. The same file the scripts write the rules from, read only; a file that cannot be
  * read gives no type, and the page then lists none rather than types the rules do not have.
  */
 class Types

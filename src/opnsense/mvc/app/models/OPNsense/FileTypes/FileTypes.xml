@@ -19,7 +19,7 @@
             not free.
         -->
         <general>
-            <!-- Off by default (settled point 4): a type set to Block drops traffic, so nothing is written until
+            <!-- Off by default: a type set to Block drops traffic, so nothing is written until
                  the owner turns it on and applies. -->
             <enabled type="BooleanField">
                 <Required>Y</Required>
@@ -56,7 +56,7 @@
                         <block>Block</block>
                     </OptionValues>
                 </action>
-                <!-- By content: a rule for each text libmagic names the type by (filemagic) -->
+                <!-- By content: a rule for each kind of content of the type (types.json's match, on file.data) -->
                 <magic type="BooleanField">
                     <Required>Y</Required>
                     <Default>1</Default>

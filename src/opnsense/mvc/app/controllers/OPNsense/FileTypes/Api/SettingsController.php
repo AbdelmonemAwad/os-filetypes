@@ -24,7 +24,7 @@ class SettingsController extends ApiMutableModelControllerBase
 
     /**
      * The Types grid: every type of types.json, in its order, with what its row sets - the model's defaults where
-     * it has none (Allow, by content and by extension) - and the texts and extensions its rules look for.
+     * it has none (Allow, by content and by extension) - and the contents and extensions its rules look for.
      */
     public function searchTypesAction()
     {

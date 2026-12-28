@@ -14,8 +14,9 @@ ajaxCall, mapDataToFormUI, saveFormToEndpoint and the dialog's select; and its m
 asks of it.
 
 What is checked: the cards for a status that cannot be read, the plugin off, the Intrusion Detection off, in IDS
-mode, not running, and on in IPS mode; what Suricata sees of a connection - without os-xgs-npu, with Inspect, then
-hardware, uninspected, os-xgs-npu's status unread; the rules card and today's matches; each quiet line shown when
+mode, not running, and on in IPS mode; off with the rules still there - in the file, in the installed copy, in
+Suricata alone; what Suricata sees of a connection - without os-xgs-npu, with Inspect, then hardware, uninspected,
+os-xgs-npu's status unread; the rules card and today's matches, a part of the day's marked; each quiet line shown when
 it should be and hidden else, and what those with a value say - an interface over netmap's MTU, the rules a policy
 changed, those not installed, a sid taken by another file, the rules Suricata refused; the Types grid's formatters
 - a type with its extensions, texts and note, Block where it cannot block, the matches, In force in each case; Block
@@ -167,6 +168,18 @@ function show(change) { const s = copy(base); change(s); answers[STATUS] = s; el
     return { cards: cards(), quiet: quiet() }; }
 out.on = show(function () {});
 out.off = show(function (s) { s.enabled = false; s.rules = { file: false, count: 0, types: {} }; s.effective = null; });
+/* off, and its rules still there: in the file (no Apply since the settings were restored), in the installed copy alone
+   (installRules.py failed), in Suricata alone (its reload failed, not taken yet) */
+const gone = function (s) { s.enabled = false; s.rules = { file: false, count: 0, types: {}, kinds: {}, left: [] }; s.effective = null; };
+out.off_file = show(function (s) { s.enabled = false; s.pending = ['programs', 'pdf']; });
+out.off_unknown_ids = show(function (s) { s.enabled = false; s.rules.types = {}; });      /* ids no longer in types.json */
+out.off_copy = show(function (s) { gone(s); s.rules.left = s.pending = ['programs', 'pdf']; });
+['failed', 'pending', 'restarted', 'loading', 'starting', 'unknown'].forEach(function (state) {
+    out['off_' + state] = show(function (s) { gone(s); s.reload.state = state; s.reload.loaded = false; });
+});
+out.off_failed_stopped = show(function (s) { gone(s); s.reload.state = 'failed'; s.reload.loaded = false; s.ids.running = false; });
+out.off_failed_ids_off = show(function (s) { gone(s); s.reload.state = 'failed'; s.reload.loaded = false; s.ids.enabled = false; });
+out.part = show(function (s) { s.matches = { read: true, today: 488, blocked_today: 12, more: true, today_more: true }; });
 out.ids_off = show(function (s) { s.ids.enabled = false; s.ids.running = false; s.effective = null; });
 out.ids_mode = show(function (s) { s.ids.mode = 'ids'; s.ids.capture = 'pcap'; s.block_possible = false; });
 out.not_running = show(function (s) { s.ids.running = false; s.ids.last_error = 'opening devname netmap:igc1/R failed: Invalid argument'; });
@@ -228,8 +241,12 @@ show(function (s) { s.effective.types.programs.missing = 7; });
 out.types.force_missing = tf.force({}, programs);
 show(function (s) { s.ids.enabled = false; });
 out.types.force_ids_off = tf.force({}, programs);
-show(function (s) { s.enabled = false; });
+show(gone);
 out.types.force_off = tf.force({}, programs);
+show(function (s) { s.enabled = false; });
+out.types.force_off_file = [tf.force({}, programs), tf.force({}, scripts)];
+show(function (s) { gone(s); s.rules.left = ['programs']; });
+out.types.force_off_copy = [tf.force({}, programs), tf.force({}, pdf)];
 show(function (s) { s.rules.types = { pdf: 'log' }; });
 out.types.force_block_unapplied = tf.force({}, programs);
 show(function (s) { s.reload.state = 'restarted'; s.reload.loaded = false; });
@@ -307,6 +324,11 @@ out.said = {
     not_kept: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'unknown', seconds: 0, refused: [] } } }),
     left_out: said({ status: 'ok', rules: 5, left_out: [{ sid: 1717011, type: 'programs', kind: 'extension', file: 'local.rules' }],
                      reload: { asked: true, answer: 'OK', running: true, loaded: { state: 'complete', seconds: 1, refused: [] } } }),
+    not_installed: said({ status: 'ok', rules: 9, reload: { asked: true, answer: 'Error (1)', installed: false, running: true,
+                                                            loaded: { state: 'pending', seconds: 30, refused: [] } } }),
+    not_taken_out: said({ status: 'ok', rules: 0, reload: { asked: true, answer: 'Error (1)', installed: false, running: false } }),
+    installed: said({ status: 'ok', rules: 3, reload: { asked: true, answer: 'OK', installed: true, running: true,
+                                                        loaded: { state: 'complete', seconds: 1, refused: [] } } }),
     failed: said({ status: 'failed', error: 'OSError: no space' })
 };
 /* the line under an empty Matches grid: from the grid's own loads and the status */
@@ -360,6 +382,24 @@ check('on, IPS, running, as set: four cards',
 check('on, without os-xgs-npu: the line that says so, and what blocking does', sorted(out['on']['quiet']), ['ft-alone', 'ft-block'])
 check('off: grey cards, the line that says it, and no other', ([c[0] for c in out['off']['cards']], out['off']['cards'][2][2:],
       sorted(out['off']['quiet'])), (['', '', '', ''], ['none', 'off: none written'], ['ft-alone', 'ft-off']))
+check('off, its rules still in the file, or in the installed copy alone: the rules card amber, the types that wait for an '
+      'Apply named, and never the line that no file is logged or blocked',
+      [(out[k]['cards'][2], sorted(out[k]['quiet']), out[k]['quiet'].get('ft-pending')) for k in ('off_file', 'off_copy')],
+      [(['warn', 'Rules', '9', 'Types logged 1, blocked 1'], ['ft-alone', 'ft-pending'],
+        'Saved and not applied yet: Windows programs and libraries, PDF documents. Apply writes them.'),
+       (['warn', 'Rules', 'none', 'off: none written'], ['ft-alone', 'ft-pending'],
+        'Saved and not applied yet: Windows programs and libraries, PDF documents. Apply writes them.')])
+check('off, the file holding rules of no type there is now: the rules card amber, and never the line that no rule is written',
+      (out['off_unknown_ids']['cards'][2], sorted(out['off_unknown_ids']['quiet'])),
+      (['warn', 'Rules', '9', 'Types logged 0, blocked 0'], ['ft-alone']))
+check('off, Suricata not reloaded without the rules: the line that says how the reload stands, the rules card amber - as off '
+      'where nothing is known of it, where Suricata does not run, and where the Intrusion Detection is off',
+      [(out['off_' + k]['cards'][2][0], sorted(set(out['off_' + k]['quiet']) - {'ft-alone'})) for k in
+       ('failed', 'pending', 'restarted', 'loading', 'starting', 'unknown', 'failed_stopped', 'failed_ids_off')],
+      [('warn', ['ft-failed']), ('warn', ['ft-unloaded']), ('warn', ['ft-unloaded']), ('warn', ['ft-loading']),
+       ('warn', ['ft-starting']), ('', ['ft-off']), ('', ['ft-off']), ('', ['ft-off'])])
+check('more matches than were read, all of today: the numbers of the day marked as a part of it', out['part']['cards'][3],
+      ['', 'Matches today', '488+', '12+ blocked'])
 check('the Intrusion Detection off with rules written: its card bad, the line that says they act once it is on',
       (out['ids_off']['cards'][0][:3], 'ft-ids-off' in out['ids_off']['quiet'], out['ids_off']['cards'][1][0]),
       (['bad', 'Intrusion Detection', 'off'], True, ''))
@@ -459,6 +499,9 @@ check('In force: as set; Allow; set and not applied; changed by a policy; not in
        '<span class="text-muted">the Intrusion Detection is off</span>', '<span class="text-muted">-</span>',
        '<span class="text-warning">not applied yet</span>', '<span class="text-warning">not loaded yet</span>',
        '<span class="text-danger">Suricata is not running</span>'])
+check('In force with the plugin off: a type whose rules are still in the file, or in the installed copy, not applied yet; '
+      'any other "-"', [t['force_off_file'], t['force_off_copy']],
+      [['<span class="text-warning">not applied yet</span>', '<span class="text-muted">-</span>']] * 2)
 check('In force while the self-check has the rules off: off, not "not applied yet", and "-" for a type set to Allow; as they are '
       'while its switch is not done yet', [t['force_held'], t['force_held_late']],
       [['<span class="text-warning">off</span>', '<span class="text-muted">-</span>'], '<span class="text-success">as set</span>'])
@@ -528,6 +571,14 @@ check('what Apply says: the Intrusion Detection off; nothing changed; no rule; S
        ['alert alert-danger', 'Rules written: 3. Suricata loaded them in 1 s. Suricata refused 2 of them.'],
        ['alert alert-danger', 'The rules could not be written: OSError: no space']])
 
+check('what Apply says of rules written that were not installed, and of rules not taken out: in red, and never that Suricata '
+      'has them, or that it is asked again; installed, as before',
+      [s['not_installed'], s['not_taken_out'], s['installed']],
+      [['alert alert-danger', 'Rules written: 9. Rules of the file not in the Intrusion Detection\'s installed rules yet: 9. '
+                              'Apply installs them.'],
+       ['alert alert-danger', 'No rule written. The settings could not be applied.'],
+       ['text-muted', 'Rules written: 3. Suricata loaded them in 1 s.']])
+
 # the markup and the script agree
 named = set(re.findall(r'data-formatter="(\w+)"', MARKUP))
 own = set(out['grids']['types'][6]) | set(out['grids']['matches'][2])
@@ -547,7 +598,7 @@ check('the dialog\'s select is the form\'s own field', 'type.action' in open(os.
     encoding='utf-8').read() and "getElementById('type.action')" in SCRIPT, True)
 unseen = re.search(r"lang\._\('(Not seen:(?:[^'\\]|\\.)*)'\)", MARKUP).group(1)
 check('the line always shown: HTTPS and QUIC not seen, nor a file after the first 1 MiB of a connection kept open, '
-      'HTTP only (settled point 9)', [part in unseen for part in ('HTTPS', 'QUIC', 'first 1 MiB', 'kept open', 'for HTTP')],
+      'HTTP only', [part in unseen for part in ('HTTPS', 'QUIC', 'first 1 MiB', 'kept open', 'for HTTP')],
       [True] * 5)
 
 none_yet = 'No file has matched these rules yet: a type set to Log or Block is matched when such a file is downloaded over HTTP.'

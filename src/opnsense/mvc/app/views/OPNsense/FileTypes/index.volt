@@ -94,10 +94,10 @@
            made from types.json by tools/gen-data-strings.py, which checks it is current. */
         const type_text = {
             'programs': {'name': "{{ lang._('Windows programs and libraries') }}", 'note': "{{ lang._('By content: PE32, the header of a Windows program or library. An installer package (msi) by its extension only, and com takes a page whose address ends in .com too.') }}"},
-            'scripts': {'name': "{{ lang._('Scripts') }}", 'note': "{{ lang._('By extension only: libmagic names a script as plain text. js takes the scripts of every page served over HTTP too.') }}"},
-            'archives': {'name': "{{ lang._('Archives') }}", 'note': "{{ lang._('By content: RAR, 7-zip, gzip and cabinet. A zip and a disk image (iso) by their extensions only: libmagic names a zip as data in the part of it Suricata holds.') }}"},
-            'office': {'name': "{{ lang._('Office 2007+ documents') }}", 'note': "{{ lang._('By content: Word, Excel and PowerPoint 2007+. libmagic names a document with macros the same, so this type takes those too.') }}"},
-            'macros': {'name': "{{ lang._('Office documents with macros') }}", 'note': "{{ lang._('By extension only: libmagic names a document with macros as its plain form, so one renamed passes unless Office 2007+ documents are set too.') }}"},
+            'scripts': {'name': "{{ lang._('Scripts') }}", 'note': "{{ lang._('By extension only: a script is plain text and has no first bytes of its own. js takes the scripts of every page served over HTTP too.') }}"},
+            'archives': {'name': "{{ lang._('Archives') }}", 'note': "{{ lang._('By content: RAR, 7-zip, gzip and cabinet. A disk image (iso) by its extension only, and so is a zip: Office documents and Android packages are zips too.') }}"},
+            'office': {'name': "{{ lang._('Office 2007+ documents') }}", 'note': "{{ lang._('By content: Word, Excel and PowerPoint 2007+. A document with macros begins the same way, so this type takes those too.') }}"},
+            'macros': {'name': "{{ lang._('Office documents with macros') }}", 'note': "{{ lang._('By extension only: a document with macros begins as its plain form does, so one renamed passes unless Office 2007+ documents are set too.') }}"},
             'pdf': {'name': "{{ lang._('PDF documents') }}", 'note': "{{ lang._('By content and by extension.') }}"},
             'android': {'name': "{{ lang._('Android packages') }}", 'note': "{{ lang._('By content and by extension.') }}"}
         };
@@ -187,6 +187,12 @@
                them, a reload or a start */
             const rl = status.reload || {};
             const refused = (status.refused || []).length;
+            /* whether the last reload's lines are shown: while on, and off until Suricata has reloaded without the rules */
+            const following = (on || (rl.loaded === false && rl.state !== 'unknown')) && !!ids.enabled && ids.running !== false;
+            /* the types saved and not applied yet; off, those with rules still there, in the file or in its installed
+               copy: the settings of a restored configuration, or an Apply whose reload failed */
+            const waiting = status.pending || [];
+            const still = !on && (!!rules.count || !!waiting.length || following);
 
             /* the Intrusion Detection */
             let cls = '', value = "{{ lang._('off') }}", sub = "{{ lang._('nothing is inspected') }}";
@@ -226,17 +232,18 @@
             const left = status.left_out || [];
             const trouble = (eff && (eff.changed || (ids.enabled && eff.missing))) || left.length || refused ||
                 (ids.enabled && rl.loaded === false);
-            cls = !on || !rules.count ? (on && status.selfcheck ? 'warn' : '') : (rl.state === 'failed' ? 'bad' : (trouble ? 'warn' : 'ok'));
+            cls = !on || !rules.count ? (still || (on && status.selfcheck) ? 'warn' : '') : (rl.state === 'failed' ? 'bad' : (trouble ? 'warn' : 'ok'));
             $cards.append(card(cls, 'fa-list', "{{ lang._('Rules') }}", rules.count ? count(rules.count) : "{{ lang._('none') }}",
-                !on ? "{{ lang._('off: none written') }}" : fill("{{ lang._('Types logged %s, blocked %s') }}", [logged, blocking])));
+                !on && !rules.count ? "{{ lang._('off: none written') }}" : fill("{{ lang._('Types logged %s, blocked %s') }}", [logged, blocking])));
 
-            /* today's matches */
+            /* today's matches: "+" where there were more of them than the newest 500 read */
             const m = status.matches || {};
-            $cards.append(card('', 'fa-file-o', "{{ lang._('Matches today') }}", m.read ? count(m.today) : '-',
-                m.read ? fill("{{ lang._('%s blocked') }}", [count(m.blocked_today)]) : "{{ lang._('the alerts could not be read') }}"));
+            const past = m.today_more ? '+' : '';
+            $cards.append(card('', 'fa-file-o', "{{ lang._('Matches today') }}", m.read ? count(m.today) + past : '-',
+                m.read ? fill("{{ lang._('%s blocked') }}", [count(m.blocked_today) + past]) : "{{ lang._('the alerts could not be read') }}"));
 
             /* the quiet lines */
-            $('#ft-off').toggle(!on);
+            $('#ft-off').toggle(!on && !still);
             $('#ft-ids-off').toggle(on && !ids.enabled);
             $('#ft-ids-mode').toggle(on && !!ids.enabled && ids.mode !== 'ips');
             $('#ft-not-running').toggle(on && !!ids.enabled && ids.running === false);
@@ -259,9 +266,8 @@
             $('#ft-xgs-unread').toggle(!!(xgs && !xgs.read));
             $('#ft-alone').toggle(!status.project);
             $('#ft-block').toggle(on && !!blocked_types().length && !!status.block_possible);
-            const waiting = status.pending || [];
             $('#ft-pending').text(waiting.length ? fill("{{ lang._('Saved and not applied yet: %s. Apply writes them.') }}",
-                [$.map(waiting, name).join(', ')]) : '').toggle(on && !!waiting.length);
+                [$.map(waiting, name).join(', ')]) : '').toggle(!!waiting.length);
             $('#ft-changed').text(eff && eff.changed ? fill("{{ lang._('Rules that do other than their type says, by the Intrusion Detection\'s policies or its changes in Rules: %s - the Types tab shows which.') }}",
                 [eff.changed]) : '').toggle(on && !!ids.enabled && !!(eff && eff.changed));
             $('#ft-missing').text(eff && eff.missing ? fill("{{ lang._('Rules of the file not in the Intrusion Detection\'s installed rules yet: %s. Apply installs them.') }}",
@@ -270,7 +276,6 @@
                 [taken_list(left)]) : '').toggle(on && !!left.length);
             $('#ft-refused').text(refused ? fill("{{ lang._('Suricata refused %s of these rules when it last loaded them; its log says why: Services: Intrusion Detection: Log File.') }}",
                 [refused]) : '').toggle(on && !!refused);
-            const following = on && !!ids.enabled && ids.running !== false;
             $('#ft-loading').toggle(following && rl.state === 'loading');
             $('#ft-starting').toggle(following && rl.state === 'starting');
             $('#ft-unloaded').toggle(following && (rl.state === 'restarted' || rl.state === 'pending'));
@@ -313,6 +318,10 @@
             if (!reload.asked) {
                 parts.push(plain(reload.why === 'ids off' ? "{{ lang._('The Intrusion Detection is off: they act once it is on.') }}" :
                     "{{ lang._('Nothing changed in them.') }}"));
+            } else if (reload.installed === false) {
+                /* installRules.py failed: Suricata has the rules of before, and a start of it would load them again */
+                parts.push(data.rules ? fill("{{ lang._('Rules of the file not in the Intrusion Detection\'s installed rules yet: %s. Apply installs them.') }}",
+                    [data.rules]) : plain("{{ lang._('The settings could not be applied.') }}"));
             } else if (reload.running === false) {
                 parts.push(plain(data.rules ? "{{ lang._('Suricata is not running: its installed rules carry them, and they act once it runs.') }}" :
                     "{{ lang._('Suricata is not running: its installed rules no longer carry them.') }}"));
@@ -339,8 +348,8 @@
                 parts.push(fill("{{ lang._('Not written, their signature ids taken by another rules file: %s.') }}",
                     [taken_list(data.left_out)]));
             }
-            return [loaded.state !== 'failed' && !(loaded.refused || []).length && !(data.left_out || []).length,
-                parts.join(' ')];
+            return [reload.installed !== false && loaded.state !== 'failed' && !(loaded.refused || []).length &&
+                !(data.left_out || []).length, parts.join(' ')];
         }
 
         function apply($button, $progress, $result, save) {
@@ -416,17 +425,19 @@
                             '<span class="text-muted">' + "{{ lang._('off') }}" + '</span>';
                     },
                     force: function (column, row) {
-                        if (!status || !status.enabled) {
+                        if (!status) {
                             return '<span class="text-muted">-</span>';
                         }
                         const written = (status.rules.types || {})[row.id];
                         const kinds = (status.rules.kinds || {})[row.id] || {'content': 0, 'extension': 0};
-                        /* what make_rules.py writes for the row as saved: nothing for Allow; a rule for each text
-                           with By content on, for each extension with By extension on - compared with the file
-                           kind by kind, so a match turned on or off and not applied is said too */
+                        /* what make_rules.py writes for the row as saved: nothing while off, nor for Allow; a rule
+                           for each content with By content on, for each extension with By extension on - compared with
+                           the file kind by kind, so a match turned on or off and not applied is said too; and none of
+                           the type in the installed copy once the file is gone */
                         /* rules of the type whose signature ids another rules file has are never written */
                         const taken = (status.taken || {})[row.id] || {'content': 0, 'extension': 0, 'files': []};
-                        const set = row.action !== 'allow';
+                        const set = status.enabled && row.action !== 'allow';
+                        const left = (status.rules.left || []).indexOf(row.id) !== -1;
                         const magic = set && row.magic === '1', ext = set && row.extension === '1';
                         const contents = magic ? Math.max(0, (row.contents || []).length - taken.content) : 0;
                         const extensions = ext ? Math.max(0, (row.extensions || []).length - taken.extension) : 0;
@@ -437,7 +448,7 @@
                             return '<span class="text-warning">' + "{{ lang._('off') }}" + '</span>';
                         }
                         if ((wants ? row.action : undefined) !== written || contents !== kinds.content ||
-                                extensions !== kinds.extension) {
+                                extensions !== kinds.extension || left) {
                             return '<span class="text-warning">' + "{{ lang._('not applied yet') }}" + '</span>';
                         }
                         if (!written && !lost) {
@@ -483,7 +494,7 @@
             }
         });
 
-        /* Block is not offered where it would not block (settled point 5): in IDS mode, and while os-xgs-npu says
+        /* Block is not offered where it would not block: in IDS mode, and while os-xgs-npu says
            the coprocessor takes each connection after its first packets. */
         $('#DialogType').on('shown.bs.modal', function () {
             const $action = $(document.getElementById('type.action'));
@@ -606,7 +617,7 @@
             <span class="text-muted">{{ lang._('What each file type does: allowed, logged or blocked.') }}</span>
         </div>
         <div class="hidden text-muted ui-note" data-for="help_for_types">
-            {{ lang._('Each type set to Log or Block is written as Suricata rules - one for each text libmagic names it by, one for each extension - into the Intrusion Detection\'s rules, as the file os-filetypes.rules: Services: Intrusion Detection lists them under Rules, and its policies and its changes to a rule act on them as on any other. In force says what its installed rules do. A change here is written at Apply.') }}
+            {{ lang._('Each type set to Log or Block is written as Suricata rules - one for each kind of content, one for each extension - into the Intrusion Detection\'s rules, as the file os-filetypes.rules: Services: Intrusion Detection lists them under Rules, and its policies and its changes to a rule act on them as on any other. In force says what its installed rules do. A change here is written at Apply.') }}
         </div>
         <table id="grid-types" class="table table-condensed table-hover table-striped" data-editDialog="DialogType">
             <thead>

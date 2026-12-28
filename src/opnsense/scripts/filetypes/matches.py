@@ -8,14 +8,20 @@
 # this file or any part of it as its input. Each such work keeps these lines and the BSD-2-Clause
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
-"""What the rules of the File Types page matched, read as Services: Intrusion Detection: Alerts reads it (settled
-point 7): `configctl ids query alerts` - core 26.7.9's queryAlertLog.py over the Intrusion Detection's eve.json, the
-newest first - filtered to this plugin's signature ids, LIMIT alerts at the most. One row a file: the alerts of one
-transaction of one connection (its flow_id and tx_id) together, a file matched by its content and its extension
-in one row, a blocked one Blocked.
+"""What the rules of the File Types page matched, read as Services: Intrusion Detection: Alerts reads it:
+`configctl ids query alerts` - OPNsense's queryAlertLog.py over the Intrusion Detection's eve.json, the
+newest first - asked for this plugin's alerts, LIMIT at the most. One row a file: the alerts of one transaction of
+one connection (its flow_id and tx_id) together, a file matched by its content and its extension in one row, a
+blocked one Blocked.
 
-    matches.py              {'read', 'rows', 'more', 'today', 'blocked_today'[, 'error']}
+    matches.py              {'read', 'rows', 'more', 'today', 'blocked_today', 'today_more'[, 'error']}
     matches.py --summary    the same without the rows (status.py's card)
+
+THE QUERY takes two forms. From 26.7.11 on it takes words, and an alert must have each of them in its signature, its
+action or its addresses: it is asked for common.SIGNATURE, which every rule's message begins with. Up to 26.7.10 it
+takes field/regular expression, passes over a word alone, and names the filters it took in its answer: there it is
+asked once more, for the plugin's signature ids. An answer without an alert of these rules while the end of eve.json
+holds one is no answer: OPNsense takes the query otherwise by then, and nothing is known of the matches.
 
 Only alerts count (event_type alert): the drop record Suricata adds for a connection it drops ("drop" in eve.json,
 alerts: yes) is the same match again. What a row carries from the connection - the host, the address, the file's
@@ -38,7 +44,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common                                                            # noqa: E402
 
 LIMIT = 500             # alerts read at the most, the newest first
-QUERY_TIMEOUT = 40      # seconds the alerts query may take: it reads eve.json from its end
+QUERY_TIMEOUT = 40      # seconds the alerts query may take, both forms together: it reads eve.json from its end
+LOG_END = 1048576       # bytes of eve.json's end looked at where the query gives no alert of these rules
 CACHE = 'matches.json'
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 # libhtp's URI for a request it did not see, which Suricata logs as the URL and as the file's name
@@ -46,9 +53,61 @@ NOT_SEEN = 'libhtp::request_uri_not_seen'
 
 
 def sid_filter(catalogue):
-    """queryAlertLog.py's filter for the plugin's block: alert_sid matched from its start by a regular expression,
-    the block's first digits and any three (a block of 1000 starts at a multiple of 1000)."""
+    """queryAlertLog.py's filter for the plugin's block, up to 26.7.10: alert_sid matched from its start by a regular
+    expression, the block's first digits and any three (a block of 1000 starts at a multiple of 1000)."""
     return 'alert_sid/%d[0-9][0-9][0-9]$' % (catalogue['first'] // 1000)
+
+
+def more(data):
+    """Whether there were more alerts than the answer gives: total_rows counts one past the limit."""
+    try:
+        return int(data.get('total_rows') or 0) > len(data['rows'])
+    except (TypeError, ValueError):
+        return False
+
+
+def query(wanted, timeout):
+    """OPNsense's query of the alerts, LIMIT at the most, filtered by wanted: (its answer, None) or (None, why)."""
+    data, why = common.configctl_json(['ids', 'query', 'alerts', str(LIMIT), '0', wanted, ''], timeout)
+    if data is None or not isinstance(data.get('rows'), list):
+        return None, why or 'no rows in the answer'
+    return data, None
+
+
+def ask(catalogue):
+    """The query in the form this OPNsense takes: (its answer, None) or (None, why). Up to 26.7.10, where the word was
+    passed over, the answer holds the newest alerts of every rule: whole where there are no more of them, else asked
+    again by the signature ids."""
+    began = time.monotonic()
+    data, why = query(common.SIGNATURE, QUERY_TIMEOUT)
+    if data is not None and 'filters' in data and more(data):
+        return query(sid_filter(catalogue), max(1, QUERY_TIMEOUT - int(time.monotonic() - began)))
+    return data, why
+
+
+def in_log(catalogue, key):
+    """Whether eve.json held an alert of these rules when it was as key says (eve_key()), LOG_END bytes back at the
+    most: one of their signature ids, and of their word - another file's rule can have such an id too."""
+    names = common.by_sid(catalogue)
+    try:
+        with open(common.EVE, 'rb') as handle:
+            if os.fstat(handle.fileno()).st_ino != key[0]:
+                return False            # rotated since
+            handle.seek(max(0, key[1] - LOG_END))
+            lines = handle.read(min(key[1], LOG_END)).split(b'\n')
+    except OSError:
+        return False
+    for line in lines[:-1]:             # the last is not whole; nor may the first be, which is no JSON then
+        if b'"signature_id"' not in line:
+            continue
+        try:
+            record = json.loads(line)
+            if record['event_type'] == 'alert' and record['alert']['signature_id'] in names and \
+                    record['alert']['signature'].startswith(common.SIGNATURE):
+                return True
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return False
 
 
 def eve_key():
@@ -137,23 +196,22 @@ def rows_of(data, catalogue):
 def read(catalogue, use_cache=True):
     """{'read', 'rows', 'more'[, 'error']}, from the kept answer where eve.json has not changed since it."""
     key = eve_key()
-    wanted = sid_filter(catalogue)
     kept = common.read_json(CACHE) if use_cache else None
-    if kept and key is not None and kept.get('key') == key and kept.get('filter') == wanted and \
+    if kept and key is not None and kept.get('key') == key and kept.get('filter') == common.SIGNATURE and \
             isinstance(kept.get('rows'), list):
         return {'read': True, 'rows': kept['rows'], 'more': bool(kept.get('more'))}
-    data, why = common.configctl_json(['ids', 'query', 'alerts', str(LIMIT), '0', wanted, ''], QUERY_TIMEOUT)
-    if data is None or not isinstance(data.get('rows'), list):
-        return {'read': False, 'rows': [], 'more': False, 'error': why or 'no rows in the answer'}
+    data, why = ask(catalogue)
+    if data is None:
+        return {'read': False, 'rows': [], 'more': False, 'error': why}
     rows = rows_of(data, catalogue)
-    try:
-        more = int(data.get('total_rows') or 0) > len(data['rows'])
-    except (TypeError, ValueError):
-        more = False
-    answer = {'read': True, 'rows': rows, 'more': more}
+    if not rows and key is not None and in_log(catalogue, key):
+        return {'read': False, 'rows': [], 'more': False,
+                'error': 'no alert of these rules in the answer, and eve.json holds some'}
+    answer = {'read': True, 'rows': rows, 'more': more(data)}
     if key is not None:
         try:
-            common.write_json(CACHE, {'key': key, 'filter': wanted, 'rows': rows, 'more': more, 'at': common.now()})
+            common.write_json(CACHE, {'key': key, 'filter': common.SIGNATURE, 'rows': rows, 'more': answer['more'],
+                                      'at': common.now()})
         except OSError:
             pass
     return answer
@@ -166,11 +224,16 @@ def counts(rows, when=None):
     return len(found), sum(1 for r in found if r.get('action') == 'blocked')
 
 
+def today_more(found, today):
+    """Whether counts() is a part of the day's: more alerts than were read, and every row read is of today."""
+    return bool(found['more']) and today == len(found['rows'])
+
+
 def answer(summary=False):
     catalogue = common.load_types()
     found = read(catalogue)
     today, blocked = counts(found['rows'])
-    found['today'], found['blocked_today'] = today, blocked
+    found.update(today=today, blocked_today=blocked, today_more=today_more(found, today))
     if summary:
         found.pop('rows')
     return found
@@ -180,7 +243,7 @@ def main(argv):
     try:
         out = answer('--summary' in argv)
     except Exception as exc:         # never fail the caller: configd, the page
-        out = {'read': False, 'rows': [], 'more': False, 'today': 0, 'blocked_today': 0,
+        out = {'read': False, 'rows': [], 'more': False, 'today': 0, 'blocked_today': 0, 'today_more': False,
                'error': '%s: %s' % (type(exc).__name__, exc)}
     print(json.dumps(out, sort_keys=True))
     return 0

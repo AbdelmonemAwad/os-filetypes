@@ -54,18 +54,28 @@ jobs:
       - name: self-update.py takes a release only as signed
         run: python3 tools/test-self-update.py
 
+      # And how install/install.sh lays a release down: install/copy-files.sh, each file whole, and none of them
+      # where the disk has no room for all; the release keys the release holds and no other; and configd restarted
+      # though another plugin's install restarts it at that moment.
+      - name: A release's files laid down whole or not at all
+        run: python3 tools/test-copy-files.py
+
   plugin:
     name: file types
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      # types.json and the rules each setting makes - in the form phase 0's lab measured, read back
-      # as Suricata's grammar for these keywords and as OPNsense's rule cache reads a rule - the
-      # file written, and the reload asked only where the rules changed, with stand-ins for
-      # configctl and Suricata's log.
+      # types.json and the rules each setting makes, read back as Suricata's grammar for these
+      # keywords has them and as OPNsense's rule cache reads a rule; the file written, and the
+      # reload asked only where the rules changed, with stand-ins for configctl and Suricata's log.
       - name: The rules each setting makes, the file and the reload
         run: python3 tools/test-rules.py
+
+      # What each rule by content takes and what it leaves, on files made for it: read whole and as
+      # they grow, as Suricata does in IDS and in IPS mode. The same files are the behaviour test's.
+      - name: What the rules by content take
+        run: python3 tools/test-content.py
 
       # The cards' state: the Intrusion Detection, os-xgs-npu's own answer or the MTU check made
       # without it, the rules as installed after the policies, a sid taken by another file.

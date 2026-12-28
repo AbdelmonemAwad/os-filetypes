@@ -46,14 +46,18 @@ fi
 
 # The page as PHP compiled it, so an upgrade is shown at once; and the page's Apply, as install/install.sh
 # runs it: off by default, so a first install writes no rule; an upgrade with the plugin on writes the rules
-# again from the new types, and the Intrusion Detection's rules are reloaded where that changed them.
+# again from the new types, and the Intrusion Detection's rules are reloaded where that changed them. -w: configd,
+# restarted above, may need longer than its rc script waits for the socket. An answer that says neither on nor off
+# is an Apply that did not finish. Its first "enabled" is File Types' own; the Intrusion Detection's comes after it.
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_filetypes_*' -delete 2> /dev/null || true
 STATE=
 if [ -f /usr/local/sbin/configctl ]; then
-	STATE=" (off until it is turned on in Settings)"
-	if /usr/local/sbin/configctl filetypes apply 2> /dev/null | grep -q '"enabled": true'; then
-		STATE=" (on)"
-	fi
+	STATE=$(/usr/local/sbin/configctl -w 60 filetypes apply 2> /dev/null) || STATE=
+	case ${STATE#*'"enabled": '} in
+	true*)	STATE=" (on)" ;;
+	false*)	STATE=" (off until it is turned on in Settings)" ;;
+	*)	STATE=" (its Apply did not finish: press Apply on the page)" ;;
+	esac
 fi
 
 case "${WHERE}" in
@@ -63,6 +67,11 @@ own)	echo "File Types installed: the page is at Services > Intrusion Detection >
 esac
 
 # selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/filetypes-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-filetypes-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-filetypes-selfcheck.pkgsave
 # The self-check (selfcheck.py), as after every install or update of the plugin. pkg is still in its
 # transaction here, so it is started detached and waits (--wait) until pkg and OPNsense's firmware run have
 # ended. install/install.sh runs the same.

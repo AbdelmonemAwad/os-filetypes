@@ -9,20 +9,26 @@
 # licence text, as the licence's first condition requires. Removing, shortening or rewording these
 # lines, or presenting such a work without them, infringes the author's copyright.
 """matches.py: the alerts of the plugin's rules, read as Services: Intrusion Detection: Alerts reads them, one row a
-file - in a temporary root (tools/fakebox.py), with `configctl ids query alerts` answered as core 26.7.9's
+file - in a temporary root (tools/fakebox.py), with `configctl ids query alerts` answered as OPNsense's
 queryAlertLog.py answers it: eve.json's alerts with the alert's sid, action and signature made fields of their own,
-the newest first, LIMIT at the most, total_rows past the limit when there were more.
+the newest first, LIMIT at the most, total_rows past the limit when there were more; from 26.7.11 on those that hold
+the words asked for, before it those a field/regular expression matches, a word alone passed over and the filters
+taken named in the answer.
 
-What is checked: the query as configd is asked it - the limit, the offset, the filter on alert_sid that holds the
-block's ids alone, the current log; the lab's three cases (2026-11-19): a file matched by its content and its
-extension in one row, a document with macros matched by Office's content and its own extension in one row of two
+What is checked: the query as configd is asked it - the limit, the offset, the word every rule's message begins
+with, the current log; by an OPNsense before 26.7.11 the newest alerts of every rule taken where they are all there
+are, else a second query, by the filter on alert_sid that holds the block's ids alone, in what is left of the time;
+an answer with none of these alerts while the end of eve.json holds one taken as no answer, and as none where it
+holds none, or another file's of such an id; the lab's three cases (2026-11-19): a file matched by its content and
+its extension in one row, a document with macros matched by Office's content and its own extension in one row of two
 types, a blocked file Blocked and its drop record not counted again; another file's alert in the answer left out;
 the network's text kept as text, its control characters out and its length bounded; libhtp's placeholder for the URI
 of a request Suricata did not see given as no URL and no file's name (the lab's row, 2026-11-29); today and blocked
 today by the firewall's clock, pinned to noon of the runner's day so that no row crosses midnight under the test,
 and at the firewall's midnight itself the rows of its new day, not those of the last 24 hours; more when the answer
-had more; the answer kept and read again while eve.json has not changed, and asked again once it has; and every
-answer that is no object - an empty list, nothing, an error text, a timeout - said, with no row.
+had more, and the day's count said to be a part of it where every row read is of today; the answer kept and read
+again while eve.json has not changed, and asked again once it has, or where an earlier version kept it by another
+filter; and every answer that is no object - an empty list, nothing, an error text, a timeout - said, with no row.
 
     python3 tools/test-matches.py"""
 import io
@@ -51,9 +57,10 @@ def noon():
 # noon of the runner's day, hours from either midnight. Taken from time.time() instead, a run in the
 # first minute after midnight dated the xlsm row, at NOW - 60, the day before, and today came to one
 # row and not two (a run of pull request 8 at 00:00:52 UTC); a run that crossed midnight while it ran
-# would count by the next day. matches.py reads only time() and localtime() of time.
+# would count by the next day. matches.py reads only time() and localtime() of time, and monotonic(),
+# which times the query and is no date.
 NOW = noon()
-matches.time = types.SimpleNamespace(time=lambda: float(NOW), localtime=time.localtime)
+matches.time = types.SimpleNamespace(time=lambda: float(NOW), localtime=time.localtime, monotonic=time.monotonic)
 
 
 def day_start(at):
@@ -83,9 +90,9 @@ def alert(sid, action='allowed', flow=1, tx=0, at=NOW, url='/sample.exe', event=
     return record
 
 
-def answer(rows, total=None):
-    return {'filters': {'alert_sid': '1717[0-9][0-9][0-9]$'}, 'rows': rows,
-            'total_rows': len(rows) if total is None else total, 'origin': 'eve.json'}
+def answer(rows, total=None, **older):
+    """queryAlertLog.py's answer; up to 26.7.10 with the filters it took (filters={...})."""
+    return dict({'rows': rows, 'total_rows': len(rows) if total is None else total, 'origin': 'eve.json'}, **older)
 
 
 def run(argv=()):
@@ -105,7 +112,7 @@ def eve(text):
     os.utime(common.EVE, ns=(st.st_atime_ns, st.st_mtime_ns + 1000000000))
 
 
-check('the filter: alert_sid, the block\'s first four digits and any three', matches.sid_filter(catalogue),
+check('the filter up to 26.7.10: alert_sid, the block\'s first four digits and any three', matches.sid_filter(catalogue),
       'alert_sid/1717[0-9][0-9][0-9]$')
 import re                                                                # noqa: E402
 pattern = re.compile(matches.sid_filter(catalogue).split('/', 1)[1])
@@ -113,6 +120,7 @@ check('the filter as queryAlertLog.py uses it (re.match on the sid as text): the
       [s for s in (1717000, 1717001, 1717999, 17170000, 171700000, 1718000, 2717001, 1716999) if pattern.match(str(s))],
       [1717000, 1717001, 1717999])
 
+WORD, SIDS = 'ids query alerts 500 0 FILETYPES ', 'ids query alerts 500 0 alert_sid/1717[0-9][0-9][0-9]$ '
 eve('{"event_type": "alert"}\n')
 box.answers[('ids', 'query', 'alerts')] = answer([
     alert(1717011, 'blocked', flow=7, at=NOW - 5),                          # exe by extension
@@ -124,8 +132,8 @@ box.answers[('ids', 'query', 'alerts')] = answer([
     alert(1717511, 'allowed', flow=10, at=NOW - 86400 * 2, url='/old.pdf'),  # two days ago
 ])
 status, got = run()
-check('the query: configd asked once, as Alerts asks it - 500, from 0, the block\'s filter, the current log',
-      box.asked(), ['ids query alerts 500 0 alert_sid/1717[0-9][0-9][0-9]$ '])
+check('the query: configd asked once, as Alerts asks it - 500, from 0, the rules\' word, the current log',
+      box.asked(), [WORD])
 check('exit 0, read', (status, got['read'], 'error' in got), (0, True, False))
 check('three rows: one a file, the newest first; the drop record and another file\'s alert left out',
       [(r['types'], r['action']) for r in got['rows']],
@@ -140,7 +148,8 @@ check('its row: the time, the ends, the address, the file\'s name',
 check('a document with macros: Office\'s content and the macros\' extension, one row of two types',
       [(m['type'], m['kind'], m['value']) for m in got['rows'][1]['matched']],
       [('macros', 'extension', 'xlsm'), ('office', 'content', 'Microsoft Excel 2007+')])
-check('today and blocked today, by the firewall\'s clock', (got['today'], got['blocked_today'], got['more']), (2, 1, False))
+check('today and blocked today, by the firewall\'s clock, the whole of them',
+      (got['today'], got['blocked_today'], got['more'], got['today_more']), (2, 1, False, False))
 
 box.forget()
 status, got = run(['--summary'])
@@ -151,7 +160,71 @@ box.answers[('ids', 'query', 'alerts')] = answer([alert(1717611, 'allowed', flow
 box.forget()
 status, got = run()
 check('eve.json grown: asked again', (len(box.asked()), [r['types'] for r in got['rows']]), (1, [['android']]))
-check('more: the answer had more than its rows', got['more'], True)
+check('more: the answer had more than its rows, all of today - the day\'s count is a part of it', (got['more'], got['today'],
+                                                                                                    got['today_more']),
+      (True, 1, True))
+box.write(os.path.join(common.STATE, 'matches.json'), json.dumps({
+    'key': matches.eve_key(), 'filter': matches.sid_filter(catalogue), 'rows': [], 'more': False}))
+box.forget()
+status, got = run()
+check('an answer an earlier version kept by its own filter: not taken, asked again', (box.asked(), len(got['rows'])), ([WORD], 1))
+eve('{"event_type": "alert"}\n' * 2)
+box.answers[('ids', 'query', 'alerts')] = answer([alert(1717611, flow=11, url='/app.apk'),
+                                                  alert(1717611, flow=12, url='/app.apk', at=NOW - 86400)], total=501)
+status, got = run(['--summary'])
+check('more, the oldest of the rows of yesterday: the day\'s count is whole', (got['more'], got['today'], got['today_more']),
+      (True, 1, False))
+
+# OPNsense up to 26.7.10: the word passed over, the filters it took named
+box.answers.clear()
+eve('{"event_type": "alert"}\n' * 3)
+box.answers[('ids', 'query', 'alerts')] = answer([alert(2013504, flow=9), alert(1717001, flow=10)], filters={})
+box.forget()
+status, got = run()
+check('up to 26.7.10, no more alerts than the answer holds: asked once, the plugin\'s row taken from them',
+      (box.asked(), [r['types'] for r in got['rows']], got['more']), ([WORD], [['programs']], False))
+eve('{"event_type": "alert"}\n' * 4)
+box.answers.clear()
+box.answers[('ids', 'query', 'alerts', '500', '0', 'FILETYPES')] = answer([alert(2013504, flow=9)], total=501, filters={})
+box.answers[('ids', 'query', 'alerts', '500', '0', matches.sid_filter(catalogue))] = answer(
+    [alert(1717501, flow=10, url='/a.pdf')], filters={'alert_sid': '1717[0-9][0-9][0-9]$'})
+asked_for = []
+real_run = common.run
+common.run = lambda argv, timeout, stdin=None: (asked_for.append(timeout), real_run(argv, timeout, stdin))[1]
+ticks = iter((0.0, 30.5))
+matches.time.monotonic = lambda: next(ticks)
+box.forget()
+status, got = run()
+common.run, matches.time.monotonic = real_run, time.monotonic
+check('up to 26.7.10, more alerts than the answer holds: asked again by the signature ids, in what is left of the time',
+      (box.asked(), [r['types'] for r in got['rows']], asked_for), ([WORD, SIDS], [['pdf']], [40, 10]))
+box.answers.clear()
+
+
+# an answer with none of these alerts, and the log
+def logged(sid, signature, event='alert'):
+    """An alert as Suricata writes it to eve.json."""
+    return '{"timestamp":"%s","flow_id":1,"event_type":"%s","alert":{"action":"allowed","gid":1,"signature_id":%d,' \
+           '"rev":1,"signature":"%s","category":"","severity":3}}\n' % (stamp(NOW), event, sid, signature)
+
+
+box.answers[('ids', 'query', 'alerts')] = answer([])
+OURS, OTHER = logged(1717001, 'FILETYPES Windows programs and libraries: content PE32'), logged(2013504, 'ET POLICY x')
+found = []
+for text in (OTHER + OURS + OTHER, OTHER, logged(1717001, 'my own rule'), logged(1717201, 'FILETYPES Archives: content Zip'),
+             logged(1717001, 'FILETYPES x', 'drop'), OTHER + OURS.rstrip('\n'),
+             OURS + OTHER * (matches.LOG_END // len(OTHER) + 1)):
+    eve(text)
+    status, got = run()
+    found.append((status, got['read'], got['rows'], 'error' in got))
+check('no alert of these rules in the answer: no answer where eve.json holds one - and none matched where it holds '
+      'another rule\'s, one of another file with such an id, one of an id no longer written, a drop record, half a line, '
+      'or one further back than is read', found, [(0, False, [], True)] + [(0, True, [], False)] * 6)
+eve(OURS)
+key = matches.eve_key()
+check('eve.json rotated since the query, or gone: nothing said of it',
+      (matches.in_log(catalogue, key), matches.in_log(catalogue, [key[0] + 1] + key[1:]),
+       (box.remove('EVE'), matches.in_log(catalogue, key))[1]), (True, False, False))
 
 hostile = '/x.exe?<img src=x onerror=alert(1)>\x01\x1b' + 'a' * 400
 eve('{"event_type": "alert"}\n' * 3)

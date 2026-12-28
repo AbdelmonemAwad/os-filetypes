@@ -62,6 +62,14 @@
     "OPNsense/IDS/general",
     "OPNsense/Syslog/general"
   ],
+  "texts": {
+    "/usr/local/opnsense/scripts/suricata/queryAlertLog.py": [
+      "record['alert_sid'] = record['alert']['signature_id']",
+      "record['alert_action'] = record['alert']['action']",
+      "result['total_rows'] += 1",
+      "result['rows'].append(record)"
+    ]
+  },
   "unchecked": {
     "/usr/local/opnsense/mvc/app/models/OPNsense/XGS/Menu/Menu.xml": "os-xgs-npu's",
     "/usr/local/opnsense/scripts/xgs/status.py": "os-xgs-npu's",

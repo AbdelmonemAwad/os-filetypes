@@ -37,9 +37,8 @@ A policy page for file types - allowed, logged or blocked by type - that writes 
 > force, and what the rules matched. 1.0.1 to 1.0.3 changed its self-check, its source headers and its
 > comments, as each release's notes say. What was run is under [What is tested](#what-is-tested).
 >
-> **Tried on two appliances (2026-11-22 to 2026-11-30).** Installed, its rules loaded into a running
-> Suricata, matched and blocked, and removed on the second XGS 3300 and the XGS 136 - blocking in IPS mode
-> on the second XGS 3300 only; not yet opened in a browser.
+> **Tried on two appliances (2026-11-22 to 2026-12-28).** Installed, its rules loaded into a running
+> Suricata, files matched and blocked in IPS mode, and removed, on the second XGS 3300 and the XGS 136.
 
 <p align="center"><b>Contents:</b> <a href="#what-it-does">What it does</a> &middot; <a href="#the-types">The types</a> &middot; <a href="#what-it-does-not-do">What it does not do</a> &middot; <a href="#not-yet-and-why">Not yet, and why</a> &middot; <a href="#what-is-tested">What is tested</a> &middot; <a href="#installation">Installation</a> &middot; <a href="#updates">Updates</a> &middot; <a href="#where-it-fits">Where it fits</a> &middot; <a href="#licence">Licence</a></p>
 
@@ -50,9 +49,9 @@ page:
 
 - **a policy per type** - for each of [seven types](#the-types), Allow, Log or Block, and whether a file is
   matched by its content, by its extension, or both. Off by default, every type Allow until set;
-- **the rules** - at Apply, `make_rules.py` writes, for each type set to Log, an `alert` rule for each text
-  libmagic names the type by (`filemagic`) and for each of its extensions (`fileext`), and for each type set
-  to Block a `drop` rule of each, into `/usr/local/etc/suricata/rules/os-filetypes.rules` - OPNsense's own
+- **the rules** - at Apply, `make_rules.py` writes, for each type set to Log, an `alert` rule for each way
+  its files begin (`content`, in the file's data) and for each of its extensions (`fileext`), and for each
+  type set to Block a `drop` rule of each, into `/usr/local/etc/suricata/rules/os-filetypes.rules` - OPNsense's own
   rule directory, so the Intrusion Detection installs the file with its own rulesets, lists its rules under
   Rules, and applies its policies and its changes to a rule to them as to any other. Allow writes no rule;
   off, or every type Allow, there is no file. Each rule keeps its signature id for good, from the block
@@ -64,21 +63,29 @@ page:
   so the Apply reads Suricata's log - its day files as OPNsense keeps them, never the `latest.log` link,
   which is moved once an hour - a second at a time, 30 s at most, for its `rule reload complete`, and for
   any rule of the file it refused, and says which - or that Suricata was still loading, or not running.
-  The reload asked is kept, and read in the log again later: an Apply that changes nothing reloads nothing,
-  nor one while a reload is under way, nor one after a reload that ended late; one after a reload that
-  failed, or was never taken, asks again. A reload asked while Suricata starts is lost - Suricata ignores
-  its signal until it has started - so it is asked again once Suricata has started, by a follower configd
-  runs in its background. Where OPNsense keeps no log (local logging off), the reload is not followed.
+  Where `installRules.py` failed, on a full disk or for a file of another plugin it cannot read, the Apply
+  says in red that the rules are not installed. The reload asked is kept, and read in the log again later:
+  an Apply that changes nothing reloads nothing, nor one while a reload is under way, nor one after a reload
+  that ended late; one after a reload that failed, or was never taken, asks again, also where the rules were
+  taken out; and so does one that finds the installed copy older than the file, as an Apply cut off before
+  its reload leaves it. A reload asked while Suricata starts is lost - Suricata ignores its signal until it
+  has started - so it is asked again once Suricata has started, by a follower configd runs in its
+  background. Where OPNsense keeps no log (local logging off), the reload is not followed.
   With the Intrusion Detection off nothing is reloaded: its own Apply installs the file when it is turned
   on;
 - **what is in force** - for each type, what its installed rules do, from the copy the Intrusion Detection
   installed after its policies and the owner's changes in Rules, with the policy that made a rule differ
   from its rule cache; "not applied yet" for a change saved and not applied - the action, By content or By
-  extension; "not loaded yet" until Suricata has the last reload's rules; the rules Suricata refused when it
-  last loaded them, a reload or a start, until a load without them; and the rules not written, their
+  extension - and, with File Types off, for a type whose rules are still in the file or in the installed
+  copy, as a restored configuration or a failed reload leaves them; "not installed yet" while that copy is of
+  an earlier file; "not loaded yet" until Suricata has the last reload's rules; the rules Suricata refused
+  when it last loaded them, a reload or a start, until a load without them; and the rules not written, their
   signature ids another file's;
 - **the matches** - the Intrusion Detection's alerts of these rules, read as its Alerts page reads them
-  (`configctl ids query alerts`, filtered to the plugin's ids), the newest 500, one row a file: a file
+  (`configctl ids query alerts`): asked for the word FILETYPES, which each rule's message begins with, and
+  before OPNsense 26.7.11, whose query took a filter by field instead of words, for the plugin's ids. The
+  newest 500, one row a file; *Matches today* has a "+" where that day had more. An answer without one of
+  them while the end of `eve.json` holds one is said as not read, not as no match. A file
   matched by its content and by its extension is one row, a blocked one Blocked; a file whose request
   Suricata did not see - in a connection already open when it started - has no URL and no name there, not
   libhtp's placeholder for them (`/libhtp::request_uri_not_seen`). Source and Destination are as Suricata's
@@ -98,27 +105,34 @@ page:
 
 ## The types
 
-The seven of phase 0, each with the texts libmagic names it by - those `file` 5.46 printed on the second XGS
-3300 for the lab's samples, the others libmagic's own words in its source - and its extensions, in
-`src/opnsense/scripts/filetypes/types.json`:
+The seven, each with what its files begin with and with its extensions, in
+`src/opnsense/scripts/filetypes/types.json`. What they begin with is what libmagic's own source (`file`
+5.46) knows each type by, and the page calls each kind by libmagic's name for it:
 
-| type | by content (`filemagic`) | by extension (`fileext`) |
+| type | by content: the page's name for it, and what its rule looks for | by extension (`fileext`) |
 |---|---|---|
-| Windows programs and libraries | PE32 | exe, dll, scr, com, cpl, msi |
-| Scripts | - (libmagic names a script as text) | js, jse, vbs, vbe, ps1, bat, cmd, hta, wsf, lnk |
-| Archives | RAR archive data, 7-zip archive data, gzip compressed data, Microsoft Cabinet archive data - a zip by its extension only (below) | zip, rar, 7z, gz, cab, iso |
-| Office 2007+ documents | Microsoft Word 2007+, Microsoft Excel 2007+, Microsoft PowerPoint 2007+, Microsoft OOXML | docx, xlsx, pptx |
-| Office documents with macros | - (libmagic names one as its plain form) | docm, dotm, xlsm, xltm, xlam, pptm, potm, ppsm, ppam |
-| PDF documents | PDF document | pdf |
-| Android packages | Android package | apk |
+| Windows programs and libraries | PE32: `MZ`, and `PE` where that header points to | exe, dll, scr, com, cpl, msi |
+| Scripts | - (a script is plain text) | js, jse, vbs, vbe, ps1, bat, cmd, hta, wsf, lnk |
+| Archives | RAR, 7-zip, gzip and Microsoft Cabinet archive data: each by its mark - a zip by its extension only (below) | zip, rar, 7z, gz, cab, iso |
+| Office 2007+ documents | Microsoft Word 2007+, Excel 2007+ and PowerPoint 2007+: a zip that begins with a part such a document begins with, and holds a file under `word/`, `xl/` or `ppt/`; Microsoft OOXML: one that begins so and holds none of the three | docx, xlsx, pptx |
+| Office documents with macros | - (one begins as its plain form does) | docm, dotm, xlsm, xltm, xlam, pptm, potm, ppsm, ppam |
+| PDF documents | PDF document: `%PDF-` within the first 1,028 bytes | pdf |
+| Android packages | Android package: a zip that holds `AndroidManifest.xml`; and one that begins with its code or with its build's own files | apk |
 
-An Office document with macros is named by libmagic exactly as its plain form (measured, below), so Office
-2007+ documents by content takes those too, and Office documents with macros catches only what carries its
-own extension - which the sender chooses.
+An Office document with macros begins exactly as its plain form does, so Office 2007+ documents by content
+takes those too, and Office documents with macros catches only what carries its own extension - which the
+sender chooses.
 
-A zip has no text: in the part of a file Suricata holds, libmagic names a zip as data (measured on the second
-XGS 3300 for zips of 632 to 20,122 bytes, whatever `file` prints for the whole file), and the text Zip archive
-matched only a 7-zip file, whose name holds it - `filemagic` looks for its text anywhere in the name, in any case.
+A zip has no rule by content: Office documents and Android packages are zips, and such a rule would take
+those as well.
+
+A mark at the start of a file is there with its first packet. The names of the files in a zip stand further
+in, and Suricata holds the first 40 KB of a download and the first 32 KB of an upload to look for them, as
+OPNsense sets it. A document whose first such file comes after that is matched by its extension alone.
+
+The rules asked libmagic itself for the name of each file (`filemagic`) up to 1.0.4. That cost about a
+millisecond a file on an XGS 136, on the one thread that reads the start of every new connection
+([measured](#by-their-first-bytes-2026-12-28)).
 
 How far a rule reaches: to Suricata every HTTP body is a file - a response named by its Content-Disposition, else
 by the last part of its address, and a request body too, so a file uploaded (a PUT, a form's POST) is matched as a
@@ -139,8 +153,9 @@ download is - and an extension matches the end of that name. So:
   files in SMTP, FTP, SMB and NFS too; their rules are not written yet. HTTP/2 in cleartext is HTTP to
   Suricata 8 - a rule's `http` covers HTTP/1 and HTTP/2 - so these rules reach it too; not measured yet, and
   rare, as browsers send HTTP/2 inside TLS.
-- **tell the client** - a blocked download stops before its file arrives and hangs until the client gives
-  up; no reset is sent. An upload of a type set to Block (a POST) hangs the same way (measured below).
+- **tell the client** - a blocked download stops before its file arrives, or within its first packets where
+  the type shows only there, and hangs until the client gives up; no reset is sent. An upload of a type set
+  to Block (a POST) hangs the same way (measured below).
 - **free a transfer already held** - once Suricata has dropped a file's flow it keeps dropping it: a
   download held by Block stays hung after its type is set to Allow or Log, and only new transfers pass
   (measured below).
@@ -149,20 +164,14 @@ download is - and an extension matches the end of that name. So:
   there the coprocessor takes a connection after its start, and a type set to Block is dropped only when
   Suricata sees its file in those first packets; os-xgs-npu's *Inspect, then hardware*, in IPS mode through
   Netmap, puts the start of each connection through Suricata first.
-- **judge a file whole** - libmagic names a type from the file's first bytes as Suricata holds them, at
-  least 512; a file shorter than that is matched by its extension alone (measured below: a 168-byte zip).
+- **judge a file whole** - a rule by content reads how a file begins. A file inside an archive is not named
+  by it, nor is one with something else put in front of its first bytes.
 
 ## Not yet, and why
 
-- **the page in a browser** - the plugin ran on two appliances and its page's API was read there (under
-  [What is tested](#what-is-tested)), but the page has not been opened in a browser, in either theme or
-  language, and its photographs are still to be taken on the lab's appliances.
+- **photographs of the page** - still to be taken on the lab's appliances. The page was opened in a browser
+  on the second XGS 3300 on 2026-12-28, each of its tabs and its dialog, in English and in Arabic.
 - **a plain OPNsense** - not installed on one yet.
-- **IPS on the XGS 136** - blocking was measured on the second XGS 3300 only. On the XGS 136 the lab's one
-  client link is its control link, and its Port8 is at MTU 9000, which netmap's emulated adapter refuses;
-  it needs a second client link, Port8 at MTU 2030 or lower, or netmap's native adapter.
-- **Microsoft OOXML not measured** - libmagic's own word (its source), not yet named by Suricata for a
-  sample.
 - **rules for SMTP, FTP, SMB and NFS** - not measured, so not written: one rule a protocol for the lab
   first. HTTP/2 in cleartext is not measured either: the lab has no server for it.
 - **a removal while a long Suricata start is under way** - the removal asks once more where the start ended
@@ -172,78 +181,141 @@ download is - and an extension matches the end of that name. So:
 ## What is tested
 
 Away from an appliance - the checks, first on 2026-11-20 and again on 2026-11-29 and 2026-11-30 on the
-first part's code, and since then by the checks workflow at every change (the counts below are main's,
-on 2026-12-23), run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
+first part's code, and since then by the checks workflow at every change (the counts below are those of
+2026-12-28), run under Python 3.14, PHP 8.5 and node 24 (pyflakes under Python 3.11):
 
-- **the rules** - `tools/test-rules.py`, 131 checks: types.json as the scripts take it - every sid once
-  inside the block, each text and extension of a form a rule takes whole, each text the lab measured in
-  what `file` printed - and a file refused for each of 21 faults planted in a copy, a text or an id ending
-  in a newline and a rev that is no whole number among them; the model's XML in step with it; the rules of
-  each setting in the form the lab measured, each read back by Suricata's grammar for these keywords and as
+- **the rules** - `tools/test-rules.py`, 159 checks: types.json as the scripts take it - every sid once
+  inside the block, each kind of content with what it is looked for by, and each extension, of a form a rule
+  takes whole, none of them asking libmagic - and a file refused for each of 29 faults planted in a copy, a
+  text or an id ending in a newline, a rev that is no whole number and a match with an option of its own
+  among them; the model's XML in step with it; the rules of each setting, each read back by Suricata's
+  grammar for these keywords and as
   OPNsense's rule cache reads a rule (core 26.7.9's `list_rules()`); a rule whose sid another rules file
   has, left out and named; the file written beside itself and renamed, never under a name ending in
-  `.rules`; the reload asked where the file changed and where its installed copy does not match it, never
-  where the Intrusion Detection is off; Suricata's log as OPNsense keeps it - its day files, on a quiet day
-  with `latest.log` still on yesterday's, a file rotated within its day, none at all, local logging off -
+  `.rules`, and nothing left beside it by a full disk; the settings read once an Apply has its lock; the
+  reload asked where the file changed and where its installed copy does not match it or is of an earlier one,
+  never where the Intrusion Detection is off; Suricata's log as OPNsense keeps it - its day files, on a quiet
+  day with `latest.log` still on yesterday's, a file rotated within its day, one a wrong clock dated years
+  ahead, one gone since or cleared on its page, none at all, local logging off -
   read from the mark for its reload complete, a refused rule of this file and Suricata 8.0.8's own words
   for a failed reload; the reload kept and read again at the next Apply - a slow one not asked again, nor
-  one under way, one lost after 15 minutes asked again; an Apply while Suricata starts, the start ending in
+  one under way, one lost after 15 minutes asked again, and one that did not take the rules out; an Apply
+  while Suricata starts, the start ending in
   the wait or past it, and the follower asking again once it has started; the removal, its fallback and a
   removal during a start; a configuration and a types.json that cannot be read, answered with nothing
   changed;
-- **the page's status** - `tools/test-status.py`, 48 checks with stand-ins for configctl, sysctl and
+- **what the rules by content take** - `tools/test-content.py`, 51 checks: 33 files made for it - programs,
+  archives, Office documents as three programs write them, PDFs, Android packages of five kinds, and files
+  that look like one of them - read by each rule as Suricata 8.0.9 reads its options, whole and as they grow
+  by 1,400 bytes: each named by its own rule alone, and the others by none; and each mark and each name where it has to
+  stand, and nowhere else;
+- **the page's status** - `tools/test-status.py`, 53 checks with stand-ins for configctl, sysctl and
   ifconfig: the Intrusion Detection's mode, interfaces and Suricata's state with its last error since it
   started, from today's file while `latest.log` still names yesterday's; Block offered in IPS mode only and
   not while os-xgs-npu says uninspected, with the reason; os-xgs-npu's MTU list taken for its front ports -
   told apart where Suricata starts and cuts long frames - and the plugin's own check for a lagg and without
   os-xgs-npu; every answer of os-xgs-npu or of the rule cache that is no object - an empty list, nothing, a
   timeout - taken as not read; the last reload as Suricata's log says of it now; the rules as installed,
-  changed by a policy, turned off in Rules, not installed yet, refused at a reload or a start and still
-  said after an Apply that asked nothing; By content or By extension saved and not applied; a rule of
-  another file inside the block;
-- **the matches** - `tools/test-matches.py`, 23 checks: the query as Alerts asks it, its filter holding the
-  block's ids alone; one row a file, the drop record not counted again, another file's alert left out; the
-  network's text kept as text, and libhtp's placeholder for a request not seen given as no URL and no name;
-  today by the firewall's clock, from its midnight and not over the last 24 hours; the answer kept while
-  eve.json does not change; every answer that is no object said;
+  changed by a policy, turned off in Rules, not installed yet, the copy of an earlier file, refused at a
+  reload or a start and still said after an Apply that asked nothing; By content or By extension saved and
+  not applied; the rules still in the file or in the installed copy with the plugin off; a rule of another
+  file inside the block;
+- **the matches** - `tools/test-matches.py`, 29 checks: the query as Alerts asks it, by the rules' word,
+  and as OPNsense took it before 26.7.11, its filter holding the block's ids alone; an answer without these
+  alerts while `eve.json` holds one; one row a file, the drop record not counted again, another file's alert
+  left out; the network's text kept as text, and libhtp's placeholder for a request not seen given as no URL and no name;
+  today by the firewall's clock, from its midnight and not over the last 24 hours, and where that is a part
+  of the day's; the answer kept while eve.json does not change; every answer that is no object said;
 - **the model and the page's API** - `tools/test-model.php`, 5 checks, and `tools/test-mvc.php`, 30, with
   stand-ins of OPNsense's MVC: every type in types.json's order with its row or the defaults; a type's
   dialog, its name the type's whatever is posted; a type types.json has not refused, nor an id ending in a
   newline; Apply by POST only; the Matches grid; an answer that is no object said;
-- **the page's script** - `tools/test-page.py`, 58 checks under node with a stand-in jQuery: the cards and
-  each quiet line in every state above, a value as the API escapes it made plain; the Types grid's
+- **the page's script** - `tools/test-page.py`, 64 checks under node with a stand-in jQuery: the cards and
+  each quiet line in every state above, off with the rules still there among them, a value as the API escapes
+  it made plain; the Types grid's
   formatters, In force in each case - never "as set" for a change not applied, a reload not loaded, a rule
   refused or one not written, "off" while the self-check has the rules switched off, which a line above the
   tabs says; Block not offered in the dialog where it would not block; the Matches grid,
   what the network sent never put into an attribute; Apply from each tab and the line it leaves;
-- **the installation** - `tools/test-install.py`, 38 checks in a temporary root: every file laid down with
+- **the installation** - `tools/test-install.py`, 48 checks in a temporary root: every file laid down with
   its mode and taken away by the removal and by the package's, the rules taken out of the Intrusion
   Detection first - by the plugin's script, or where configd did not, by the Intrusion Detection's own
-  reload run directly, the file, its installed copy or its line left - the menu at XGS 65 or under
+  reload run directly, the file, its installed copy or its line left, and where that reload failed too -
+  an Apply that did not finish said by the installer; the menu at XGS 65 or under
   Services: Intrusion Detection, nothing copied with a syntax error, the model's migrations run by an
   install and an update as by the package's, the install going on where they fail, the Matches read by
   the version before thrown away by an install and by the package's, nothing done by the package's
   removal in an upgrade, the package's description;
-- **the self-update** - `tools/test-self-update.py`, 67 checks, as os-blocklists has it, and a
+- **how a release is laid down** (2026-12-27) - `tools/test-copy-files.py`, 41 checks: each file whole, by a
+  rename, and none of them where the disk has no room for all; the release keys it holds and no other; and what
+  the package's removal takes of a release installed over it;
+- **the self-update** - `tools/test-self-update.py`, 71 checks, as os-blocklists has it, and a
   repository with no release said as none, not as a failure - only where GitHub's page of the latest
   release leads to the list of releases itself; a redirect to a release's page, to anywhere else or with
   no Location, a 200 or no answer leave the release said as not signed yet;
 - **the self-check** - `tools/test-selfcheck.py`, 27 checks: the rules' part passing where Suricata lists
-  filemagic and fileext, and failing where filemagic is gone or no Suricata is there while rules are
+  each keyword the rules use, and failing where one of them is gone or no Suricata is there while rules are
   wanted; no answer, and nothing switched, where Suricata's list or the configuration could not be read; an
   Apply that was not done tried again, then an error; a rule of the file refused at the last reload said as an error line that switches nothing off;
   the part in use only while a type is logged or blocked; the rules file or its installed copy, left
-  behind, found; and `tools/test-selfcheck-core.py`, 262 checks of the self-check's common part, written
+  behind, found; and `tools/test-selfcheck-core.py`, 395 checks of the self-check's common part, written
   here by os-xgs-npu's self-check kit;
-- **the strings** - `tools/check-strings.py`: each of the 133 strings the GUI shows (120 on the page, 8 in
+- **the strings** - `tools/check-strings.py`: each of the 134 strings the GUI shows (122 on the page, 8 in
   the form, 10 in the model, 3 in the menu, 2 in the privileges, 6 in the PHP) is in `source.json`, and
-  all 133 have their Arabic in opnsense-arabic's catalogue, none unused;
+  all 134 have their Arabic in opnsense-arabic's catalogue, none unused;
 - **the rest** - every installed file removed by the uninstaller (`tools/check-uninstall.sh`), the map of
   the types' texts current (`tools/gen-data-strings.py --check`), `php -l`, `py_compile` and pyflakes,
   `sh -n`, XML and JSON, nothing private, no Arabic in the code, the copyright line, and the page kit (kit).
 
-On the appliances, before this code: phase 0's lab (2026-11-19, OPNsense 26.7.9, Suricata 8.0.8) ran
-twenty rules of its own - one for each text and extension of a sample, in the form these rules take - from
+Tested by the checks with stand-ins alone, and not run on a firewall: a count that is a part of the day's, two
+Applies at once, a full disk, a log cleared or expired while a reload is waited for, configd coming back late,
+and a reload Suricata itself refuses. OPNsense's own query of the alerts was run at 26.7, 26.7.10 and 26.7.11 on a log
+of four records: by the signature ids it finds the plugin's two up to 26.7.10 and none on 26.7.11; by the
+word it finds them there.
+
+### By their first bytes, 2026-12-28
+
+On the second XGS 3300 and the XGS 136, both on OPNsense 26.7.11 with Suricata 8.0.9, with this code:
+
+- **files made for the rules** - `tests/behaviour/suricata-finds-types.sh` gives Suricata, with OPNsense's own
+  configuration, the 33 files, one of them as an upload: 24 named by their own rule alone, and none of the
+  9 others, in IPS mode and in IDS mode, on both. By libmagic's name, as 1.0.4 asked, four of the 24 were not
+  named: a 64-bit library whose header lies past its first 512 bytes, a small Word document, another Office
+  format, and an Android package signed the old way;
+- **files through the appliance** - 45 files, 32 made for it and 13 of other programs: a program and a
+  library of Windows', a PDF, and what makecab, Windows' tar, Word, python-docx, python-pptx, XlsxWriter,
+  gzip and jar write. Each was fetched over HTTP in a connection of its own, in IPS mode through netmap on
+  the port they pass. With every type set to Log each
+  was named as it should be, or by none, on both. With the five types that have content set to Block, 25 gave
+  no byte, 9 ended within their first packets (1,198 to 4,094 bytes), where the type shows only there, and
+  the 11 others came whole, on both;
+- **beside libmagic** - the first 40 KB of 7,339 files of a Windows and a Linux system and of two document
+  libraries, on a PC: libmagic 5.46 and these rules gave each the same kind, or none, but for one Word
+  document, which libmagic calls Microsoft OOXML alone;
+- **what they cost** - the XGS 136 with *Inspect, then hardware*, 200 HTTP connections of 100 requests each,
+  about 1.2 KB an answer, 15 seconds a row ([photograph](docs/images/measurements/first-bytes-136-2026-12-28.png)):
+
+  | a new connection is | rules | requests a second | an answer after |
+  |---|---|---|---|
+  | read first, with no rule | 0 | 36,260 | 5.65 ms |
+  | read first: programs and archives by libmagic's name | 17 | 882 | 228.46 ms |
+  | read first: programs and archives by their first bytes | 17 | 28,648 | 10.25 ms |
+  | read first: every type by its first bytes | 48 | 24,273 | 32.99 ms |
+  | put in hardware at once, not read | - | 59,757 | 3.70 ms |
+
+- **1.0.4 beside this code, on the second XGS 3300** - the matches of 26.7.11, which 1.0.4 counted as 0, in the
+  card and in the tab; an Apply whose `installRules.py` cannot finish, said in red, and the next Apply
+  installing all 19 rules where 1.0.4 said that nothing had changed and left 17; a configuration restored
+  with File Types off, and the types named whose rules are still there; a day file of Suricata's log dated
+  2099, and the reload seen complete in a second where 1.0.4 waited 30; the removal while `installRules.py`
+  cannot finish, which ends with 1 and says which Apply takes the rules out;
+- **the page** - each tab and the dialog, in English and in Arabic, with no error in the browser's console, on
+  the second XGS 3300.
+
+### Before
+
+On the appliances, before 1.0.0: the first lab (2026-11-19, OPNsense 26.7.9, Suricata 8.0.8) ran
+twenty rules of its own - one for each text and extension of a sample, in the form 1.0.0's rules took - from
 the same directory, with thirteen inert samples served over HTTP:
 
 - **built in** - Suricata 8.0.8 with libmagic support, linked to FreeBSD's libmagic; `file` 5.46; the rules
@@ -307,8 +379,8 @@ then hardware*, the 136 in IDS mode (pcap) on its control link.
   - **what filemagic costs, the 136** - a 1 GB download used 1.24 s of Suricata's processor with the 47
     rules and 1.18 s with the plugin off; 1,000 downloads of 10 KB used 0.78 s and 0.14 s: about 0.6 ms
     a file.
-- **2026-11-29 and 2026-11-30, the rules of this code** - the code of 2026-11-29 differs from this code
-  only in the three fixes below:
+- **2026-11-29 and 2026-11-30, the rules of 1.0.0** - the code of 2026-11-29 differs from 1.0.0 only in
+  the three fixes below:
   - **install** - `install.sh` ended 0 in 1.89 to 2.07 s; the page at XGS > File Types, order 65; 5
     configd actions; off, so no rule written;
   - **every type Log, the 3300** - 47 rules, loaded by the live reload in 1 s, nothing refused; 23
@@ -338,7 +410,7 @@ then hardware*, the 136 in IDS mode (pcap) on its control link.
     whole in 3 to 4 ms, their 6 alerts logged as allowed, 3 Matches rows;
   - **removal** - `uninstall.sh` with Suricata running and 47 rules ended 0 in 2.52 to 2.59 s; Suricata
     reloaded without them, nothing of the plugin was left, its settings kept in `config.xml`.
-- **2026-11-30, the three fixes of this code, on the 3300** (03:06-03:16 UTC):
+- **2026-11-30, the three fixes of 1.0.0, on the 3300** (03:06-03:16 UTC):
   - **the model's migrations** - a first install wrote the settings at version 1.0.0, with one save of
     `config.xml` (the earlier version wrote none, and a settings save after it wrote 0.0.0); saves through
     the model after the install kept 1.0.0; an install over settings at 0.0.0 moved them to 1.0.0 and kept
@@ -348,7 +420,7 @@ then hardware*, the 136 in IDS mode (pcap) on its control link.
     libhtp's placeholder as its URL and name, now has neither, its type and match kept;
   - **the self-update with no release** - `self-update.py check` answered status none, "no release is
     published yet", exit 0, in 1 s (the earlier version: failed, exit 1).
-- **2026-11-30, the three fixes of this code, on the XGS 136** (14:41-14:46 UTC), from a box with the
+- **2026-11-30, the three fixes of 1.0.0, on the XGS 136** (14:41-14:46 UTC), from a box with the
   version of 2026-11-29 installed off, taken away first by its own `uninstall.sh` (ended 0 in 1.32 s, no
   file, menu entry or configd action left, `config.xml` unchanged), and its settings dropped:
   - **the model's migrations** - `install.sh` ended 0 in 1.93 s and wrote the settings at version 1.0.0
@@ -368,15 +440,10 @@ then hardware*, the 136 in IDS mode (pcap) on its control link.
 
 Not tested, and why:
 
-- **the page in a browser** - in both themes and both languages: it waits for the sitting where the
-  page's photographs are taken, signed in to the GUI. Its API was read on the boxes (above);
 - **a plain OPNsense** - install and removal on one: the lab's plain OPNsense virtual machine was not
   running, and starting it needs administrator rights on the lab's PC, which these runs did not have;
-- **IPS on the XGS 136** - blocking was measured on the 3300 only (above, and under
-  [Not yet](#not-yet-and-why));
 - **HTTP/2 in cleartext** - the lab has no server for it, and no package was installed for one;
-- **what filemagic costs on the 3300** - it needs sustained traffic between two of the lab's machines,
-  which the lab does not run; the 136's figure stands;
+- **what the rules cost on the second XGS 3300** - measured on the XGS 136 alone;
 - **a day with Suricata running across midnight and nothing logged after it** - the 136's Suricata was
   started for the run, so its start wrote the day's first line; the half with `latest.log` on the day
   before was measured (above);
@@ -403,17 +470,22 @@ sh install/install.sh
 It checks the PHP with `php -l` and the Python with `py_compile` before anything is copied, copies `src/`
 onto `/usr/local`, puts the page in the menu (`place-menu.sh`: XGS with os-xgs-npu, Services: Intrusion
 Detection without), tells configd, runs the model's migrations as the package's post-install does
-(`run_migrations.php OPNsense/FileTypes`), and runs the page's Apply - off by default, so a first install
-writes no rule. Safe to run again: the settings in config.xml are kept, and an update with the plugin on writes the
-rules again. No package is needed beside it: Suricata, Python and PHP are OPNsense's own.
+(`run_migrations.php OPNsense/FileTypes`), and runs the page's Apply, for which it waits for configd - off by
+default, so a first install writes no rule. It says whether File Types is on or off, or that the Apply did
+not finish. Safe to run again: the settings in config.xml are kept, and an update with the plugin on writes the
+rules again. Where the disk has no room for the new files, the ones before stay as they were. No package is
+needed beside it: Suricata, Python and PHP are OPNsense's own.
 
 `sh install/uninstall.sh` takes the rules file out of the Intrusion Detection's rule directory and reloads
 its rules without it first - through configd, or where configd does not answer, by the Intrusion
 Detection's own reload run directly - then removes the plugin's files, its menu entry, the page as PHP
-compiled it and its state. The settings stay in config.xml.
+compiled it and its state. Where `installRules.py` fails it takes the installed copy out itself; a Suricata
+that runs then goes on with the rules until the Intrusion Detection is applied, and the script says so and
+exits 1. The settings stay in config.xml.
 
 **From a package**, attached to each release: `tools/make-package.sh` builds it on a firewall, and
-`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does.
+`release.yml` in a FreeBSD virtual machine for each release, as os-blocklists does. Its installation and its
+removal say what the two scripts above say of an Apply or an `installRules.py` that failed.
 
 ## Updates
 
@@ -454,7 +526,8 @@ update, the firewall short of memory or room - is no failure: every part stays a
 a line in the system log says so, and the next hour looks again. What still fails after three hours of that,
 with the library still left out, has failed.
 
-The self-checks of all the plugins installed look one after another, never all at once. The record of the
+The self-checks of all the plugins installed look one after another, so that they do not load the firewall
+together; one that has waited half an hour for its turn looks all the same. The record of the
 last one is `/var/db/os-filetypes/selfcheck.json`. It cannot see what no file and no command shows - how OPNsense
 behaves with real traffic - which os-xgs-npu's behaviour tests look at on a lab appliance before a release
 reaches anyone.

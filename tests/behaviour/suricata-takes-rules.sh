@@ -11,10 +11,11 @@
 # lines, or presenting such a work without them, infringes the author's copyright.
 #
 # behaviour: the Suricata OPNsense installs, with OPNsense's own configuration, takes an alert and a drop
-#            rule of each kind the plugin writes - by libmagic's name for a file (filemagic) and by its
-#            extension (fileext), over HTTP - and loads them, refusing none
+#            rule of each kind the plugin writes - by a file's first bytes (file.data) and by its
+#            extension (fileext), over HTTP - and loads them, refusing none; that they find what they are
+#            for is suricata-finds-types.sh's
 # relies:    src/opnsense/scripts/filetypes/make_rules.py, made(): each type's rules written in that form,
-#            '<action> http any any -> any any (msg:"..."; filemagic:"<text>"; sid:<n>; rev:<n>;)'
+#            '<action> http any any -> any any (msg:"..."; file.data; <types.json's match> sid:<n>; rev:<n>;)'
 # needs:     Suricata (/usr/local/bin/suricata) and its configuration (/usr/local/etc/suricata/suricata.yaml)
 # restore:   takes away the rules file and the log directory the test wrote under /tmp; Suricata's own rules,
 #            its running engine and config.xml are not touched
@@ -54,8 +55,8 @@ state)
 test)
 	[ -d "${W}/log" ] || broken "state made no ${W}"
 	cat > "${W}/test.rules" <<'EOF'
-alert http any any -> any any (msg:"FILETYPES behaviour test: content PDF document"; filemagic:"PDF document"; sid:1799001; rev:1;)
-drop http any any -> any any (msg:"FILETYPES behaviour test: content PE32 executable"; filemagic:"PE32 executable"; sid:1799002; rev:1;)
+alert http any any -> any any (msg:"FILETYPES behaviour test: content PDF document"; file.data; content:"%PDF-"; depth:1028; sid:1799001; rev:1;)
+drop http any any -> any any (msg:"FILETYPES behaviour test: content PE32"; file.data; content:"MZ"; startswith; byte_jump:4,60,little,from_beginning; content:"PE|00 00|"; within:4; sid:1799002; rev:1;)
 alert http any any -> any any (msg:"FILETYPES behaviour test: extension .pdf"; fileext:"pdf"; sid:1799003; rev:1;)
 drop http any any -> any any (msg:"FILETYPES behaviour test: extension .exe"; fileext:"exe"; sid:1799004; rev:1;)
 EOF
@@ -67,7 +68,7 @@ EOF
 	[ ${rc} -ne 124 ] || broken "suricata -T did not end in 240 s"
 	[ "${refused}" = 0 ] || differs "${refused} line(s) of the rules refused: $(grep -i 'error parsing signature\|failed to parse\|unknown rule keyword' "${W}/said.txt" | head -1)"
 	[ ${rc} -eq 0 ] || differs "suricata -T ended ${rc} with the rules"
-	echo "Suricata took the 4 rules, filemagic and fileext, alert and drop (loaded: ${loaded:-not said})"
+	echo "Suricata took the 4 rules, by content and by extension, alert and drop (loaded: ${loaded:-not said})"
 	;;
 restore)
 	rm -rf "${W}"

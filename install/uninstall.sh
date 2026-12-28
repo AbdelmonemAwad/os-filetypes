@@ -21,12 +21,22 @@ configctl filetypes remove > /dev/null 2>&1 || true
 # Should configd not have answered - the case this is for - the file, its installed copy or its line in
 # installed_rules.yaml is still there: the file is taken out here, and the Intrusion Detection's own reload run as
 # configd runs it (actions_ids.conf [reload], both as root), not through configd again. installRules.py removes the
-# copy of a file gone from rules/; a copy left would go on being loaded, and its drop rules on dropping.
+# copy of a file gone from rules/; a copy left would go on being loaded, and its drop rules on dropping. Where it
+# fails - a full disk, a file of another plugin it cannot read - the copy is taken out here, so that no start of
+# Suricata loads it: it passes over a name in installed_rules.yaml that has no file, with a warning. Suricata is not
+# told to reload then, since the copy of another rules file may be cut short: a Suricata that runs keeps the rules
+# it has, and the last line says so.
+KEPT=
 if [ -f /usr/local/etc/suricata/rules/os-filetypes.rules ] || \
     [ -f /usr/local/etc/suricata/opnsense.rules/os-filetypes.rules ] || \
     grep -qs 'os-filetypes\.rules' /usr/local/etc/suricata/installed_rules.yaml; then
     rm -f /usr/local/etc/suricata/rules/os-filetypes.rules
-    /usr/local/opnsense/scripts/suricata/installRules.py > /dev/null 2>&1 && pkill -USR2 suricata > /dev/null 2>&1 || true
+    if /usr/local/opnsense/scripts/suricata/installRules.py > /dev/null 2>&1; then
+        pkill -USR2 suricata > /dev/null 2>&1 || true
+    else
+        rm -f /usr/local/etc/suricata/opnsense.rules/os-filetypes.rules
+        KEPT=$(pgrep suricata 2> /dev/null) || true
+    fi
 fi
 
 # selfcheck: begin - written by os-xgs-npu's tools/selfcheck/generate.py from selfcheck.json
@@ -38,6 +48,11 @@ rm -f /usr/local/etc/rc.syshook.d/start/50-filetypes-selfcheck \
     /usr/local/etc/rc.syshook.d/update/50-filetypes-selfcheck \
     /usr/local/etc/cron.d/filetypes-selfcheck \
     /usr/local/opnsense/mvc/app/library/OPNsense/System/Status/FileTypesSelfCheckStatus.php
+# pkg keeps a file it finds in the place of one of its own as <name>.pkgsave, and cron and OPNsense's hooks run
+# whatever lies in their folders: such a copy of a file of the plugin's is taken away.
+rm -f /usr/local/etc/cron.d/filetypes-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/start/50-filetypes-selfcheck.pkgsave \
+    /usr/local/etc/rc.syshook.d/update/50-filetypes-selfcheck.pkgsave
 # selfcheck: end
 
 # the actions, then everything else src/ lays down
@@ -59,4 +74,8 @@ rm -f /var/lib/php/tmp/opnsense_menu_cache.xml /var/lib/php/tmp/opnsense_acl_cac
     /tmp/opnsense_menu_cache.xml /tmp/opnsense_acl_cache.json
 find /var/lib/php/cache -maxdepth 1 -iname '*_views_opnsense_filetypes_*' -delete 2> /dev/null || true
 
+if [ -n "${KEPT}" ] || [ -f /usr/local/etc/suricata/opnsense.rules/os-filetypes.rules ]; then
+    echo "File Types removed, but the Intrusion Detection still has its rules: installRules.py failed. Apply in Services: Intrusion Detection: Administration loads its rules without them, or says why it cannot"
+    exit 1
+fi
 echo "File Types removed; its settings stay in config.xml"

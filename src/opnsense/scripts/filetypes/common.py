@@ -42,6 +42,8 @@ FILENAME = 'os-filetypes.rules'
 RULES = os.path.join(RULES_DIR, FILENAME)
 INSTALLED = '/usr/local/etc/suricata/opnsense.rules/' + FILENAME
 INSTALLED_LIST = '/usr/local/etc/suricata/installed_rules.yaml'
+# the word every rule's message begins with: OPNsense's Alerts are asked for it (matches.py)
+SIGNATURE = 'FILETYPES'
 # Suricata's own log, as OPNsense keeps it (core 26.7.9): Suricata logs through syslog alone, and syslog-ng
 # writes each day's lines to /var/log/suricata/suricata_YYYYMMDD.log (syslog-ng-local.conf); log_archive renames
 # a file that outgrows System: Settings: Logging's maximum size to suricata_YYYYMMDD.NNNN.log, which sorts before
@@ -69,6 +71,11 @@ IPS_MODES = ('netmap', 'divert')
 # each matched whole, with fullmatch(): `$` would let a newline at the end through, and a rule broken over lines
 SAFE_TEXT = re.compile(r'[A-Za-z0-9 +.,()/:-]{1,80}')
 SAFE_EXT = re.compile(r'[a-z0-9]{1,10}')
+# what a kind of content is looked for by: options of these keywords alone, the first one bytes to look for, and in
+# their quotes nothing that ends an option (;), the quotes or the line
+SAFE_MATCH = re.compile(r'content:"[ !#-:<-~]{2,60}";(?: (?:content:!?"[ !#-:<-~]{2,60}"|pcre:"/\^[ !#-:<-~]{2,300}/s"|'
+                        r'byte_jump:\d,\d{1,3},little,from_beginning|(?:depth|offset|distance|within|isdataat):\d{1,4}|'
+                        r'startswith|fast_pattern);)+')
 SAFE_ID = re.compile(r'[a-z]{2,20}')
 
 
@@ -153,10 +160,10 @@ def ids_settings(root):
 # --- types.json ------------------------------------------------------------------------------------------------
 
 def load_types(path=None):
-    """types.json, checked: every type an id, a name and a note; each text libmagic names it by, each extension and
-    each signature id of the form a rule takes whole; every sid once, inside the plugin's block of 1000; a rule's
-    revision, where one is given, a whole number from 1. A file that does not pass raises ValueError, and no rule is
-    written from it."""
+    """types.json, checked: every type an id, a name and a note; each kind of content with its name and what it is
+    looked for by, each extension and each signature id of the form a rule takes whole; every sid once, inside the
+    plugin's block of 1000; a rule's revision, where one is given, a whole number from 1. A file that does not pass
+    raises ValueError, and no rule is written from it."""
     with open(path or TYPES, encoding='utf-8') as handle:
         data = json.load(handle)
     if not isinstance(data, dict) or not isinstance(data.get('types'), list) or not data['types']:
@@ -190,6 +197,8 @@ def load_types(path=None):
         for entry in kind['magic']:
             if not SAFE_TEXT.fullmatch(str(entry.get('text', ''))):
                 raise ValueError('types.json: a text of %s cannot go into a rule' % kind['id'])
+            if not SAFE_MATCH.fullmatch(str(entry.get('match', ''))):
+                raise ValueError('types.json: what %s is looked for by cannot go into a rule' % kind['id'])
         for entry in kind['extensions']:
             if not SAFE_EXT.fullmatch(str(entry.get('ext', ''))):
                 raise ValueError('types.json: an extension of %s cannot go into a rule' % kind['id'])
@@ -339,9 +348,11 @@ def log_kept(root):
 
 def log_files():
     """Suricata's log files, oldest first, as [(path, inode, size)] - [] where there is none yet, None where the
-    directory cannot be read."""
+    directory cannot be read. A file dated later than tomorrow is left out: a clock that was ahead gave it its name,
+    by which it would stay the newest, and today's lines would never be read."""
+    latest = time.strftime('suricata_%Y%m%d', time.localtime(time.time() + 86400))
     try:
-        names = sorted(n for n in os.listdir(LOG_DIR) if LOG_FILE.match(n))
+        names = sorted(n for n in os.listdir(LOG_DIR) if LOG_FILE.match(n) and n[:len(latest)] <= latest)
     except FileNotFoundError:
         return []
     except OSError:
@@ -369,26 +380,41 @@ def log_mark():
     return {'path': path, 'inode': inode, 'size': size}
 
 
+def mark_at(files, mark):
+    """Where the mark's own file is among log_files()'s, by its inode and its day - log_archive may have renamed it
+    since - or None where it is gone: an expired day, or the log cleared on its page."""
+    day = os.path.basename(str(mark['path']))[:len('suricata_') + 8]
+    for i, (path, inode, _) in enumerate(files):
+        if inode == mark.get('inode') and os.path.basename(path).startswith(day):
+            return i
+    return None
+
+
+def log_gone(mark):
+    """Whether the mark's own file is gone, and with it what Suricata said next: none of its inode and day, or a
+    shorter one, which a file system may give the number of the one deleted."""
+    files = log_files()
+    if files is None or not isinstance(mark, dict) or not mark.get('path'):
+        return False
+    at = mark_at(files, mark)
+    return at is None or files[at][2] < (mark.get('size') or 0)
+
+
 def log_after(mark, most=None):
     """What Suricata's log holds after the mark, in order, at most `most` bytes - the first after it: the rest of
-    the mark's file, found by its inode where log_archive has renamed it since, then each newer file whole. None
-    where the log cannot be read."""
+    the mark's file (mark_at()), then each newer file whole. None where the log cannot be read."""
     files = log_files()
     if files is None or not isinstance(mark, dict):
         return None
     most = LOG_MOST if most is None else most
     first, offset = 0, 0
     if mark.get('path'):
-        name = os.path.basename(str(mark['path']))
-        day = name[:len('suricata_') + 8]
-        stood = mark.get('size') or 0
-        for i, (path, inode, size) in enumerate(files):
-            if inode == mark.get('inode') and os.path.basename(path).startswith(day):
-                first, offset = i, (stood if size >= stood else 0)
-                break
-        else:
-            # gone since (an expired day removed): every file whose name comes after it
-            first = sum(1 for path, _, _ in files if os.path.basename(path) <= name)
+        first, stood = mark_at(files, mark), mark.get('size') or 0
+        if first is None:
+            # gone since: every file from its day on - one of its own name is of after the log was cleared
+            first = sum(1 for path, _, _ in files if os.path.basename(path) < os.path.basename(str(mark['path'])))
+        elif files[first][2] >= stood:
+            offset = stood
     chunks = []
     for i in range(first, len(files)):
         try:

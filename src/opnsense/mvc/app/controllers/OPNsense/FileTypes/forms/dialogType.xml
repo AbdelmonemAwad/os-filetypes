@@ -20,7 +20,7 @@
         <id>type.magic</id>
         <label>By content</label>
         <type>checkbox</type>
-        <help>Match a file by what libmagic names it from its first bytes, whatever its name. Scripts and documents with macros have no content of their own to match: libmagic names them as text and as their plain form.</help>
+        <help>Match a file by its first bytes, whatever its name. Scripts and documents with macros have none of their own to match: a script is plain text, and a document with macros begins as its plain form does.</help>
     </field>
     <field>
         <id>type.extension</id>

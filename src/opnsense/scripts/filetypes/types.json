@@ -1,5 +1,5 @@
 {
- "about": "The file types of the File Types page and the Suricata rules each makes: one rule per text libmagic names the type by (filemagic) and one per extension (fileext), with the signature ids from first to last - a block of 1000 inside 1000000-1999999, which sidallocation.org, the registry Suricata's documentation names, keeps for local rules; each plugin of this family that writes rules takes 1700000 and 1000 times its number in the family's plan, 17 here, so no two take the same ids. A rule's sid never changes once given: Services: Intrusion Detection keeps an owner's change to a rule by its sid. measured is the start of what file -b printed for the lab's sample on the second XGS 3300 (file 5.46, 2026-11-19; the archives' RAR, 7-zip, gzip and cabinet 2026-11-22), and null where no sample was tried. A zip has no text: in the part of a file Suricata holds, libmagic names a zip as data (measured 2026-11-22, zips of 632 to 20,122 bytes), and its rule's text, Zip archive, matched only a 7-zip file, whose name holds it; its sid, 1717201, is not given again. Read by make_rules.py, status.py and matches.py, by library OPNsense/FileTypes/Types.php, and by tools/gen-data-strings.py for the page's map of the names and notes.",
+ "about": "The file types of the File Types page and the Suricata rules each makes: one rule per kind of content and one per extension (fileext), with the signature ids from first to last - a block of 1000 inside 1000000-1999999, which sidallocation.org, the registry Suricata's documentation names, keeps for local rules; each plugin of this family that writes rules takes 1700000 and 1000 times its number in the family's plan, 17 here, so no two take the same ids. A rule's sid never changes once given: Services: Intrusion Detection keeps an owner's change to a rule by its sid; a rule written otherwise takes a higher rev. text is what the page and the rule's message call the content. match is what the rule looks for in the file's data (file.data), in Suricata's words: the first bytes libmagic's own source (file 5.46) knows the type by. Asking libmagic itself (filemagic) cost a millisecond a file, and one thread reads the start of every new connection. A document of Office 2007+ and an Android package are zips, told by the names of the files in them, each 26 bytes behind a file's own mark; those the first 40 KB hold are read. A zip has no rule by content, as it would take those two as well; its former sid, 1717201, is not given again. Read by make_rules.py, status.py and matches.py, by library OPNsense/FileTypes/Types.php, and by tools/gen-data-strings.py for the page's map of the names and notes.",
  "first": 1717000,
  "last": 1717999,
  "protocol": "http",
@@ -9,7 +9,8 @@
    "name": "Windows programs and libraries",
    "note": "By content: PE32, the header of a Windows program or library. An installer package (msi) by its extension only, and com takes a page whose address ends in .com too.",
    "magic": [
-    {"sid": 1717001, "text": "PE32", "measured": "PE32 executable for MS Windows 0.00 (GUI), Intel i386"}
+    {"sid": 1717001, "rev": 2, "text": "PE32",
+     "match": "content:\"MZ\"; startswith; byte_jump:4,60,little,from_beginning; content:\"PE|00 00|\"; within:4;"}
    ],
    "extensions": [
     {"sid": 1717011, "ext": "exe"},
@@ -23,7 +24,7 @@
   {
    "id": "scripts",
    "name": "Scripts",
-   "note": "By extension only: libmagic names a script as plain text. js takes the scripts of every page served over HTTP too.",
+   "note": "By extension only: a script is plain text and has no first bytes of its own. js takes the scripts of every page served over HTTP too.",
    "magic": [],
    "extensions": [
     {"sid": 1717111, "ext": "js"},
@@ -41,12 +42,16 @@
   {
    "id": "archives",
    "name": "Archives",
-   "note": "By content: RAR, 7-zip, gzip and cabinet. A zip and a disk image (iso) by their extensions only: libmagic names a zip as data in the part of it Suricata holds.",
+   "note": "By content: RAR, 7-zip, gzip and cabinet. A disk image (iso) by its extension only, and so is a zip: Office documents and Android packages are zips too.",
    "magic": [
-    {"sid": 1717202, "text": "RAR archive data", "measured": "RAR archive data"},
-    {"sid": 1717203, "text": "7-zip archive data", "measured": "7-zip archive data, version 0.4"},
-    {"sid": 1717204, "text": "gzip compressed data", "measured": "gzip compressed data, max compression, from Unix"},
-    {"sid": 1717205, "text": "Microsoft Cabinet archive data", "measured": "Microsoft Cabinet archive data, 2048 bytes, at 0x2c"}
+    {"sid": 1717202, "rev": 2, "text": "RAR archive data",
+     "match": "content:\"Rar!|1a 07|\"; startswith;"},
+    {"sid": 1717203, "rev": 2, "text": "7-zip archive data",
+     "match": "content:\"7z|bc af 27 1c|\"; startswith;"},
+    {"sid": 1717204, "rev": 2, "text": "gzip compressed data",
+     "match": "content:\"|1f 8b 08|\"; startswith;"},
+    {"sid": 1717205, "rev": 2, "text": "Microsoft Cabinet archive data",
+     "match": "content:\"MSCF|00 00 00 00|\"; startswith;"}
    ],
    "extensions": [
     {"sid": 1717211, "ext": "zip"},
@@ -60,12 +65,16 @@
   {
    "id": "office",
    "name": "Office 2007+ documents",
-   "note": "By content: Word, Excel and PowerPoint 2007+. libmagic names a document with macros the same, so this type takes those too.",
+   "note": "By content: Word, Excel and PowerPoint 2007+. A document with macros begins the same way, so this type takes those too.",
    "magic": [
-    {"sid": 1717301, "text": "Microsoft Word 2007+", "measured": "Microsoft Word 2007+"},
-    {"sid": 1717302, "text": "Microsoft Excel 2007+", "measured": "Microsoft Excel 2007+"},
-    {"sid": 1717303, "text": "Microsoft PowerPoint 2007+", "measured": "Microsoft PowerPoint 2007+"},
-    {"sid": 1717304, "text": "Microsoft OOXML", "measured": null}
+    {"sid": 1717301, "rev": 2, "text": "Microsoft Word 2007+",
+     "match": "content:\"PK|03 04|\"; startswith; fast_pattern; pcre:\"/^PK\\x03\\x04.{26}(?:\\[Content_Types\\]\\.xml|_rels\\/\\.rels|docProps|customXml|\\[trash\\]|word\\/)/s\"; content:\"PK|03 04|\"; content:\"word/\"; distance:26; within:5;"},
+    {"sid": 1717302, "rev": 2, "text": "Microsoft Excel 2007+",
+     "match": "content:\"PK|03 04|\"; startswith; fast_pattern; pcre:\"/^PK\\x03\\x04.{26}(?:\\[Content_Types\\]\\.xml|_rels\\/\\.rels|docProps|customXml|\\[trash\\]|xl\\/)/s\"; content:\"PK|03 04|\"; content:\"xl/\"; distance:26; within:3;"},
+    {"sid": 1717303, "rev": 2, "text": "Microsoft PowerPoint 2007+",
+     "match": "content:\"PK|03 04|\"; startswith; fast_pattern; pcre:\"/^PK\\x03\\x04.{26}(?:\\[Content_Types\\]\\.xml|_rels\\/\\.rels|docProps|customXml|\\[trash\\]|ppt\\/)/s\"; content:\"PK|03 04|\"; content:\"ppt/\"; distance:26; within:4;"},
+    {"sid": 1717304, "rev": 2, "text": "Microsoft OOXML",
+     "match": "content:\"PK|03 04|\"; startswith; fast_pattern; pcre:\"/^PK\\x03\\x04.{26}(?:\\[Content_Types\\]\\.xml|_rels\\/\\.rels|docProps|customXml|\\[trash\\])/s\"; isdataat:4095; content:!\"word/\"; content:!\"xl/\"; content:!\"ppt/\";"}
    ],
    "extensions": [
     {"sid": 1717311, "ext": "docx"},
@@ -76,7 +85,7 @@
   {
    "id": "macros",
    "name": "Office documents with macros",
-   "note": "By extension only: libmagic names a document with macros as its plain form, so one renamed passes unless Office 2007+ documents are set too.",
+   "note": "By extension only: a document with macros begins as its plain form does, so one renamed passes unless Office 2007+ documents are set too.",
    "magic": [],
    "extensions": [
     {"sid": 1717411, "ext": "docm"},
@@ -95,7 +104,8 @@
    "name": "PDF documents",
    "note": "By content and by extension.",
    "magic": [
-    {"sid": 1717501, "text": "PDF document", "measured": "PDF document, version 1.4, 1 page(s)"}
+    {"sid": 1717501, "rev": 2, "text": "PDF document",
+     "match": "content:\"%PDF-\"; depth:1028; content:!\" EMF\"; offset:40; depth:4;"}
    ],
    "extensions": [
     {"sid": 1717511, "ext": "pdf"}
@@ -106,7 +116,10 @@
    "name": "Android packages",
    "note": "By content and by extension.",
    "magic": [
-    {"sid": 1717601, "text": "Android package", "measured": "Android package (APK), with AndroidManifest.xml"}
+    {"sid": 1717601, "rev": 2, "text": "Android package",
+     "match": "content:\"PK|03 04|\"; startswith; fast_pattern; content:\"PK|03 04|\"; content:\"AndroidManifest.xml\"; distance:26; within:19;"},
+    {"sid": 1717602, "text": "Android package, by its first file",
+     "match": "content:\"PK|03 04|\"; startswith; fast_pattern; pcre:\"/^PK\\x03\\x04(?:.{26}(?:classes\\.dex|META-INF\\/com\\/android\\/build\\/gradle\\/)|\\x00{6}\\x21\\x08\\x21\\x02\\x00{14})/s\";"}
    ],
    "extensions": [
     {"sid": 1717611, "ext": "apk"}
