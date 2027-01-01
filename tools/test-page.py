@@ -468,7 +468,7 @@ check('the alerts unread: the card and the line', (out['matches_unread']['cards'
 
 t = out['types']
 check('a type: its name, its extensions and texts, its note',
-      t['type'], '<span class="ft-wrap"><b>Windows programs and libraries</b><span class="ft-sub" dir="ltr">.exe .dll · PE32'
+      t['type'], '<span class="ft-wrap"><b>Windows programs and libraries</b><span class="ft-sub"><bdi dir="ltr">.exe .dll · PE32</bdi>'
                  '</span><span class="ft-sub">By content: PE32, the header of a Windows program or library. An installer '
                  'package (msi) by its extension only, and com takes a page whose address ends in .com too.</span></span>')
 notes = {m.group(1): m.group(2) for m in re.finditer(r"'(\w+)': \{'name': \"[^\"]*\", 'note': \"\{\{ lang\._\('([^']*)'\) \}\}\"",
@@ -510,6 +510,8 @@ check('the rules switched off by the self-check, or the switch not done yet: a l
       [['File type rules: switched off by the self-check: something it ', ['warn', 'Rules', 'none']],
        ['File type rules: not yet switched off, or on again, by the sel', ['warn', 'Rules', 'none']]])
 check('the line lies above the tabs', 0 < TEXT.find('id="ft-held"') < TEXT.find('id="maintabs"'), True)
+check('no line of its own is written from left to right as a whole: its words are, and it begins where the page begins',
+      re.findall(r'class="ft-(?:sub|wrap)"[^>]* dir=', TEXT), [])
 check('In force: rules of the type Suricata refused - counted, never "as set"', t['force_refused'],
       '<span class="text-danger">1 refused by Suricata</span>')
 check("In force: a type's rules another file has the sids of - not written, counted with the file; a type with all "

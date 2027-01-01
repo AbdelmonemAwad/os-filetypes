@@ -398,7 +398,7 @@
                         const what = $.map(row.extensions || [], function (e) { return '.' + e; }).join(' ') +
                             ((row.contents || []).length ? ' · ' + row.contents.join(' · ') : '');
                         return '<span class="ft-wrap"><b>' + (t.name || row.name) + '</b>' +
-                            '<span class="ft-sub" dir="ltr">' + what + '</span>' +
+                            '<span class="ft-sub"><bdi dir="ltr">' + what + '</bdi></span>' +
                             (t.note ? '<span class="ft-sub">' + t.note + '</span>' : '') + '</span>';
                     },
                     action: function (column, row) {
@@ -547,8 +547,8 @@
                         return '<span dir="ltr">' + row[column.id] + (port !== null && port !== undefined ? ' : ' + port : '') + '</span>';
                     },
                     file: function (column, row) {
-                        return '<span class="ft-wrap" dir="ltr">' + row.file + '<span class="ft-sub">' + row.host + row.url +
-                            '</span></span>';
+                        return '<span class="ft-wrap"><bdi dir="ltr">' + row.file + '</bdi><span class="ft-sub"><bdi dir="ltr">' +
+                            row.host + row.url + '</bdi></span></span>';
                     }
                 }
             }
