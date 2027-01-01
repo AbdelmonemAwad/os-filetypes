@@ -12,6 +12,10 @@ default.
 Plugin Changelog
 ================
 
+1.0.6
+
+* On an Arabic page a type's extensions stand under its name
+
 1.0.5
 
 * The Matches tab and "Matches today" show the matches again on OPNsense
