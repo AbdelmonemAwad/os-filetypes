@@ -22,11 +22,12 @@
 
 A policy page for file types - allowed, logged or blocked by type - that writes Suricata rules for OPNsense's intrusion detection.
 
-> **1.0.5, the latest release (2026-12-28); 1.0.0 was the first (2026-12-02).** Seven file types, an
+> **1.0.6, the latest release (2027-01-01); 1.0.0 was the first (2026-12-02).** Seven file types, an
 > action for each, the Suricata rules written from them, what is in force, and what the rules matched.
-> 1.0.5 tells a type by its files' first bytes and shows the matches of OPNsense 26.7.11; 1.0.1 to 1.0.4
-> changed its self-check, its source headers and its comments, as each release's notes say. What was run
-> is under [What is tested](#what-is-tested).
+> 1.0.6 puts a type's extensions under its name on an Arabic page; 1.0.5 tells a type by its files' first
+> bytes and shows the matches of OPNsense 26.7.11; 1.0.1 to 1.0.4 changed its self-check, its source
+> headers and its comments, as each release's notes say. What was run is under
+> [What is tested](#what-is-tested).
 >
 > **Tried on two appliances (2026-11-22 to 2026-12-28).** Installed, its rules loaded into a running
 > Suricata, files matched and blocked in IPS mode, and removed, on the second XGS 3300 and the XGS 136.

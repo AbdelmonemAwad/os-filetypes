@@ -14,7 +14,11 @@ Plugin Changelog
 
 1.0.6
 
-* On an Arabic page a type's extensions stand under its name
+* With the interface in Arabic the line with a type's extensions begins
+  under the type's name. It stood at the far side of the column
+* The folder of the menu entry can be read by every user after an
+  install from a page too. A web GUI that runs as another user than root
+  would not have shown the entry
 
 1.0.5
 
