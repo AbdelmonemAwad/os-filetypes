@@ -22,6 +22,10 @@
 
 A policy page for file types - allowed, logged or blocked by type - that writes Suricata rules for OPNsense's intrusion detection.
 
+**How to use its page**, tab by tab, with pictures and what each value means:
+[the user guide](https://npuforge.org/docs/manual/file-types/), and
+[the same in Arabic](https://npuforge.org/ar/manual/file-types/).
+
 > **1.0.6, the latest release (2027-01-01); 1.0.0 was the first (2026-12-02).** Seven file types, an
 > action for each, the Suricata rules written from them, what is in force, and what the rules matched.
 > 1.0.6 puts a type's extensions under its name on an Arabic page; 1.0.5 tells a type by its files' first
@@ -161,8 +165,6 @@ download is - and an extension matches the end of that name. So:
 
 ## Not yet, and why
 
-- **photographs of the page** - still to be taken on the lab's appliances. The page was opened in a browser
-  on the second XGS 3300 on 2026-12-28, each of its tabs and its dialog, in English and in Arabic.
 - **a plain OPNsense** - not installed on one yet.
 - **rules for SMTP, FTP, SMB and NFS** - not measured, so not written: one rule a protocol for the lab
   first. HTTP/2 in cleartext is not measured either: the lab has no server for it.
